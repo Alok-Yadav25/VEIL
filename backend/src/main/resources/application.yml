@@ -1,8 +1,25 @@
 server:
-  port: ${PORT:10000}
-  address: ${SERVER_ADDRESS:0.0.0.0}
+  forward-headers-strategy: framework
+  port: ${PORT:8080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types: text/html,text/css,text/javascript,application/javascript,image/svg+xml
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
   application:
     name: veil-backend
   datasource:
@@ -40,6 +57,7 @@ veil:
   steganography:
     max-image-width: 8192
     max-image-height: 8192
+    max-image-pixels: 4194304
     max-payload-size-bytes: 10485760 # 10MB
     magic-bytes: "VEIL"
     envelope-version: 3
@@ -51,4 +69,3 @@ veil:
       - "http://127.0.0.1:5173"
       - "http://localhost:3000"
       - "http://127.0.0.1:3000"
-      - "*"

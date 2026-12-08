@@ -1,5 +1,5 @@
+import { AlertTriangle, Award, Check, Copy, Download, Info, KeyRound, ShieldCheck, Upload } from 'lucide-react';
 import React, { useState } from 'react';
-import { Award, KeyRound, ShieldCheck, AlertTriangle, Copy, Check, Download, Upload, FileText, Info } from 'lucide-react';
 import { Button } from '../../components/shared/Button';
 import { Card } from '../../components/shared/Card';
 import { ImageDropzone } from '../../components/upload/ImageDropzone';
@@ -33,6 +33,8 @@ export const ProvenanceWorkspace: React.FC = () => {
   const [verificationResult, setVerificationResult] = useState<ProvenanceVerificationResult | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
+  const [verifyExpectedHash, setVerifyExpectedHash] = useState('');
+
   const handleGenerateKey = async () => {
     setIsGeneratingKey(true);
     try {
@@ -41,8 +43,8 @@ export const ProvenanceWorkspace: React.FC = () => {
       setPrivateKeyInput(kp.privateKeyBase64);
       setPublicKeyInput(kp.publicKeyBase64);
       setVerifyPubKey(kp.publicKeyBase64);
-    } catch {
-      // fallback
+    } catch (err) {
+      setSignError(err instanceof Error ? err.message : 'Ed25519 is unavailable in this browser');
     } finally {
       setIsGeneratingKey(false);
     }
@@ -80,7 +82,7 @@ export const ProvenanceWorkspace: React.FC = () => {
       if (err instanceof ApiError) {
         setSignError(err.message);
       } else {
-        setSignError('Failed to sign image.');
+        setSignError(err instanceof Error ? err.message : 'Failed to sign image.');
       }
     } finally {
       setIsSigning(false);
@@ -107,7 +109,8 @@ export const ProvenanceWorkspace: React.FC = () => {
         verifyPubKey.trim(),
         verifySignature.trim(),
         verifyTimestamp.trim(),
-        verifyAttribution.trim() || undefined
+        verifyAttribution.trim() || undefined,
+        verifyExpectedHash || undefined
       );
       setVerificationResult(res);
     } catch (err) {
@@ -129,6 +132,7 @@ export const ProvenanceWorkspace: React.FC = () => {
     reader.onload = (evt) => {
       try {
         const parsed = JSON.parse(evt.target?.result as string);
+        if (parsed.imageSha256) setVerifyExpectedHash(parsed.imageSha256);
         if (parsed.publicKeyBase64) setVerifyPubKey(parsed.publicKeyBase64);
         if (parsed.signatureBase64) setVerifySignature(parsed.signatureBase64);
         if (parsed.timestamp) setVerifyTimestamp(parsed.timestamp);
@@ -162,7 +166,7 @@ export const ProvenanceWorkspace: React.FC = () => {
           </span>
         </div>
         <p className="text-xs text-slate-400 mt-1">
-          Cryptographically sign raster images to establish non-repudiation, tamper detection, and verified authorship without trusting third-party certificate authorities.
+          Cryptographically sign exact image-file bytes in your browser. The private key never needs to be uploaded; verification relies on trust in the supplied public key.
         </p>
       </div>
 
@@ -273,7 +277,7 @@ export const ProvenanceWorkspace: React.FC = () => {
                   onClick={handleSign}
                   leftIcon={<Award className="w-4 h-4" />}
                 >
-                  Sign Image Raster
+                  Sign Image File
                 </Button>
               </div>
             </div>

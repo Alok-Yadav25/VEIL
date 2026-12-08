@@ -1,9 +1,9 @@
+import { Database, Moon, Shield, Sun } from 'lucide-react';
 import React, { useState } from 'react';
-import { Sun, Moon, Monitor, HardDrive, Shield, Eye, Database } from 'lucide-react';
-import { Card } from '../../components/shared/Card';
-import { Button } from '../../components/shared/Button';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useToast } from '../../components/feedback/Toast';
+import { Button } from '../../components/shared/Button';
+import { Card } from '../../components/shared/Card';
 import { ThemeSwitcher } from '../../components/ui/ThemeSwitcher';
 
 export const SettingsView: React.FC = () => {
@@ -133,7 +133,7 @@ export const SettingsView: React.FC = () => {
           <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-400 flex items-start gap-2.5">
             <Shield className="w-4 h-4 text-brand-cyan shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              VEIL is designed offline-first. The backend binds exclusively to loopback (127.0.0.1) by default, protecting local operational metadata from network access.
+              Local runs bind to loopback by default. A remote deployment receives standard-mode uploads and passwords. History belongs to this browser session.
             </p>
           </div>
         </div>

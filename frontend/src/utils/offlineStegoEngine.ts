@@ -1,244 +1,122 @@
-/**
- * Pure client-side, air-gapped steganography engine powered by WebCrypto API (SubtleCrypto).
- *
- * <p>All cryptographic key derivation (PBKDF2-SHA-256) and authenticated encryption (AES-256-GCM)
- * occur strictly in-browser within the client memory sandbox. Zero bytes or keys ever leave the machine.</p>
- */
-
+/** Browser-only v3 sequential/PBKDF2 engine. No network requests. Backend compatible. */
 export interface OfflineEncodeResult {
-  blob: Blob;
-  dataUrl: string;
-  width: number;
-  height: number;
-  payloadBytes: number;
-  capacityBytes: number;
+  blob: Blob; width: number; height: number; payloadBytes: number;
+  capacityBytes: number; psnr: number; mse: number;
 }
-
-export interface OfflineExtractResult {
-  text: string;
-  payloadBytes: number;
-}
-
-const MAGIC = new Uint8Array([0x56, 0x45, 0x49, 0x4c]); // "VEIL"
+export interface OfflineExtractResult { text: string; payloadBytes: number }
+const HEADER_BYTES = 44;
+const MAX_PIXELS = 4194304;
+const MAGIC = [0x56, 0x45, 0x49, 0x4c];
 
 async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  const passwordKey = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(password),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveKey']
-  );
-
-  return crypto.subtle.deriveKey(
-    {
-      name: 'PBKDF2',
-      salt: salt as any,
-      iterations: 100000,
-      hash: 'SHA-256',
-    },
-    passwordKey,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
-}
-
-export async function offlineEncodeText(
-  imageFile: File,
-  message: string,
-  password: string
-): Promise<OfflineEncodeResult> {
-  const img = await loadImage(imageFile);
-  const width = img.width;
-  const height = img.height;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Canvas 2D context unavailable');
-
-  ctx.drawImage(img, 0, 0);
-  const imageData = ctx.getImageData(0, 0, width, height);
-  const data = imageData.data;
-
-  // Total available channels: width * height * 3 (RGB)
-  const totalChannels = width * height * 3;
-  const maxCapacityBytes = Math.floor(totalChannels / 8);
-
-  // Cryptographic preparation
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(password, salt);
-
-  const enc = new TextEncoder();
-  const plaintextBytes = enc.encode(message);
-
-  // Bootstrap header layout:
-  // MAGIC (4 bytes) + Version (1 byte: 0x02) + Salt (16 bytes) + IV (12 bytes) + CiphertextLen (4 bytes) = 37 bytes
-  const header = new Uint8Array(37);
-  header.set(MAGIC, 0);
-  header[4] = 0x02; // Envelope version 2
-  header.set(salt, 5);
-  header.set(iv, 21);
-
-  // Encrypt with AES-GCM (16 bytes auth tag is appended by WebCrypto)
-  const ciphertextBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: header },
-    key,
-    plaintextBytes
-  );
-  const ciphertext = new Uint8Array(ciphertextBuffer);
-
-  const view = new DataView(header.buffer);
-  view.setUint32(33, ciphertext.length, false);
-
-  const fullEnvelope = new Uint8Array(header.length + ciphertext.length);
-  fullEnvelope.set(header, 0);
-  fullEnvelope.set(ciphertext, header.length);
-
-  if (fullEnvelope.length * 8 > totalChannels) {
-    throw new Error(
-      `Payload exceeds capacity: requires ${fullEnvelope.length} bytes, but carrier capacity is ${maxCapacityBytes} bytes`
-    );
-  }
-
-  // Embed full envelope sequentially into RGB channels LSB
-  let bitIdx = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c++) {
-      if (bitIdx >= fullEnvelope.length * 8) break;
-      const bytePos = Math.floor(bitIdx / 8);
-      const bitPos = 7 - (bitIdx % 8);
-      const bitVal = (fullEnvelope[bytePos] >> bitPos) & 1;
-
-      data[i + c] = (data[i + c] & ~1) | bitVal;
-      bitIdx++;
-    }
-    if (bitIdx >= fullEnvelope.length * 8) break;
-  }
-
-  ctx.putImageData(imageData, 0, 0);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Failed to generate PNG blob'));
-          return;
-        }
-        const dataUrl = canvas.toDataURL('image/png');
-        resolve({
-          blob,
-          dataUrl,
-          width,
-          height,
-          payloadBytes: plaintextBytes.length,
-          capacityBytes: maxCapacityBytes,
-        });
-      },
-      'image/png'
-    );
-  });
-}
-
-export async function offlineExtractText(
-  imageFile: File,
-  password: string
-): Promise<OfflineExtractResult> {
-  const img = await loadImage(imageFile);
-  const width = img.width;
-  const height = img.height;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Canvas 2D context unavailable');
-
-  ctx.drawImage(img, 0, 0);
-  const imageData = ctx.getImageData(0, 0, width, height);
-  const data = imageData.data;
-
-  // Extract header (37 bytes = 296 bits)
-  const headerBytes = new Uint8Array(37);
-  let bitIdx = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c++) {
-      if (bitIdx >= 37 * 8) break;
-      const bytePos = Math.floor(bitIdx / 8);
-      const bitVal = data[i + c] & 1;
-      headerBytes[bytePos] = (headerBytes[bytePos] << 1) | bitVal;
-      bitIdx++;
-    }
-    if (bitIdx >= 37 * 8) break;
-  }
-
-  // Check magic
-  for (let i = 0; i < 4; i++) {
-    if (headerBytes[i] !== MAGIC[i]) {
-      throw new Error('Carrier does not contain a valid VEIL steganographic envelope.');
-    }
-  }
-
-  const salt = headerBytes.slice(5, 21);
-  const iv = headerBytes.slice(21, 33);
-  const view = new DataView(headerBytes.buffer);
-  const ciphertextLen = view.getUint32(33, false);
-
-  if (ciphertextLen <= 0 || ciphertextLen > width * height) {
-    throw new Error('Corrupted or invalid payload length declaration in envelope header.');
-  }
-
-  // Extract ciphertext
-  const ciphertext = new Uint8Array(ciphertextLen);
-  const totalBitsToRead = (37 + ciphertextLen) * 8;
-  bitIdx = 0;
-
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c++) {
-      if (bitIdx >= 37 * 8 && bitIdx < totalBitsToRead) {
-        const cipherBitIdx = bitIdx - 37 * 8;
-        const bytePos = Math.floor(cipherBitIdx / 8);
-        const bitVal = data[i + c] & 1;
-        ciphertext[bytePos] = (ciphertext[bytePos] << 1) | bitVal;
-      }
-      bitIdx++;
-      if (bitIdx >= totalBitsToRead) break;
-    }
-    if (bitIdx >= totalBitsToRead) break;
-  }
-
-  // Decrypt using WebCrypto AES-GCM
-  const key = await deriveKey(password, salt);
+  if (!password) throw new Error('A passphrase is required');
+  const bytes = new TextEncoder().encode(password);
   try {
-    const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: headerBytes },
-      key,
-      ciphertext
-    );
-    const dec = new TextDecoder();
-    return {
-      text: dec.decode(decrypted),
-      payloadBytes: decrypted.byteLength,
-    };
-  } catch {
-    throw new Error('Decryption failed: Incorrect password or tampered payload.');
-  }
+    const material = await crypto.subtle.importKey('raw', bytes, 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt as BufferSource,
+      iterations: 100000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  } finally { bytes.fill(0); }
 }
 
-function loadImage(file: File): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load image into DOM'));
-      img.src = e.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.readAsDataURL(file);
-  });
+/** Exported independently of Canvas so framing/authentication has real regression coverage. */
+export async function encryptOfflineEnvelope(message: string, password: string): Promise<Uint8Array> {
+  const content = new TextEncoder().encode(message);
+  if (!content.length || content.length > 10485760) throw new Error('Payload must contain between 1 byte and 10 MiB');
+  const plaintext = new Uint8Array(8 + content.length);
+  plaintext[0] = 1; plaintext[1] = 1;
+  new DataView(plaintext.buffer).setUint32(4, content.length, false);
+  plaintext.set(content, 8);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const header = new Uint8Array(HEADER_BYTES);
+  header.set(MAGIC); header[4] = 3; header[5] = 1; header[6] = 0;
+  header[7] = 1; header[8] = 1; header[9] = 1; header[10] = 16;
+  header.set(salt, 11); header[27] = 12; header.set(nonce, 28);
+  // Finalize the complete AAD BEFORE encryption. GCM always appends a 16-byte tag.
+  new DataView(header.buffer).setUint32(40, plaintext.length + 16, false);
+  try {
+    const key = await deriveKey(password, salt);
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce, additionalData: header }, key, plaintext));
+    const envelope = new Uint8Array(header.length + ciphertext.length);
+    envelope.set(header); envelope.set(ciphertext, header.length);
+    return envelope;
+  } finally { plaintext.fill(0); content.fill(0); }
+}
+
+export async function decryptOfflineEnvelope(envelope: Uint8Array, password: string): Promise<OfflineExtractResult> {
+  if (envelope.length < HEADER_BYTES + 24 || MAGIC.some((b,i) => envelope[i] !== b))
+    throw new Error('No valid VEIL envelope found');
+  if (envelope[4] !== 3 || envelope[5] !== 1 || envelope[6] !== 0 || envelope[7] !== 1 ||
+      envelope[8] !== 1 || envelope[9] !== 1 || envelope[10] !== 16 || envelope[27] !== 12)
+    throw new Error('Browser mode supports v3 sequential text with PBKDF2 and no FEC. Use backend mode for other carriers.');
+  const size = new DataView(envelope.buffer, envelope.byteOffset, envelope.byteLength).getUint32(40, false);
+  if (size < 24 || size !== envelope.length - HEADER_BYTES) throw new Error('Invalid payload length');
+  const header = envelope.slice(0, HEADER_BYTES);
+  const key = await deriveKey(password, header.slice(11,27));
+  let plaintext: Uint8Array;
+  try {
+    plaintext = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',
+      iv:header.slice(28,40), additionalData:header}, key, envelope.slice(HEADER_BYTES)));
+  } catch { throw new Error('Decryption failed: incorrect password or damaged payload'); }
+  try {
+    const view = new DataView(plaintext.buffer);
+    if (plaintext[0] !== 1 || plaintext[1] !== 1 || view.getUint16(2,false) !== 0 || view.getUint32(4,false) !== plaintext.length-8)
+      throw new Error('Invalid plaintext framing');
+    return {text:new TextDecoder('utf-8',{fatal:true}).decode(plaintext.subarray(8)),payloadBytes:plaintext.length-8};
+  } finally { plaintext.fill(0); }
+}
+
+async function raster(file: File) {
+  // A bitmap can be decoded before Canvas allocation; enforce pixel limits immediately.
+  const bitmap = await createImageBitmap(file);
+  try {
+    if (bitmap.width * bitmap.height > MAX_PIXELS) throw new Error('Image exceeds the 4,194,304 pixel budget');
+    const canvas = document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)throw new Error('Canvas unavailable');
+    ctx.drawImage(bitmap,0,0);
+    return {canvas,ctx,image:ctx.getImageData(0,0,canvas.width,canvas.height)};
+  } finally { bitmap.close(); }
+}
+function readBytes(data: Uint8ClampedArray, start: number, length: number): Uint8Array {
+  const capacity=Math.floor(data.length/4*3/8);
+  if(start<0 || length<0 || start+length>capacity)throw new Error('Payload exceeds carrier capacity');
+  const bytes=new Uint8Array(length);
+  for(let bit=0;bit<length*8;bit++) {
+    const channel=start*8+bit; const pos=Math.floor(channel/3)*4+channel%3;
+    bytes[bit>>>3] |= (data[pos]&1) << (7-(bit&7));
+  }
+  return bytes;
+}
+export async function offlineEncodeText(file:File,message:string,password:string):Promise<OfflineEncodeResult> {
+  const {canvas,ctx,image}=await raster(file);
+  // Canvas may discard RGB under transparent pixels during PNG encoding.
+  for(let i=3;i<image.data.length;i+=4)if(image.data[i]!==255)
+    throw new Error('Browser embedding requires an opaque image. Use backend mode for transparent carriers.');
+  const envelope=await encryptOfflineEnvelope(message,password);
+  const capacity=Math.floor(canvas.width*canvas.height*3/8);
+  if(envelope.length>capacity)throw new Error('Payload exceeds carrier capacity');
+  let squared=0;
+  for(let bit=0;bit<envelope.length*8;bit++) {
+    const pos=Math.floor(bit/3)*4+bit%3;
+    const value=(image.data[pos]&254)|((envelope[bit>>>3]>>>(7-(bit&7)))&1);
+    squared+=(image.data[pos]-value)**2;image.data[pos]=value;
+  }
+  ctx.putImageData(image,0,0);
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png'));
+  // Verify the actual saved PNG, not merely the mutable Canvas buffer.
+  const recovered=await offlineExtractText(new File([blob],'verified.png',{type:'image/png'}),password);
+  if(recovered.text!==message)throw new Error('PNG recoverability verification failed');
+  const mse=squared/(canvas.width*canvas.height*3);
+  return {blob,width:canvas.width,height:canvas.height,
+    payloadBytes:new TextEncoder().encode(message).length,capacityBytes:capacity,mse,
+    psnr:mse===0?Infinity:10*Math.log10(255**2/mse)};
+}
+export async function offlineExtractText(file:File,password:string):Promise<OfflineExtractResult> {
+  const {image}=await raster(file);
+  const header=readBytes(image.data,0,HEADER_BYTES);
+  if(MAGIC.some((b,i)=>header[i]!==b))throw new Error('No valid VEIL envelope found');
+  const size=new DataView(header.buffer).getUint32(40,false);
+  return decryptOfflineEnvelope(readBytes(image.data,0,HEADER_BYTES+size),password);
 }

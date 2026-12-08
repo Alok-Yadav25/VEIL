@@ -1,20 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
 import {
-  Search,
-  Lock,
-  Unlock,
-  SlidersHorizontal,
-  BarChart2,
-  Shield,
-  Clock,
-  BookOpen,
-  Settings,
   ArrowRight,
-  Sparkles,
-  Share2,
-  Layers,
   Award,
+  BarChart2,
+  BookOpen,
+  Clock,
+  Layers,
+  Lock,
+  Search,
+  Settings,
+  Share2,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Unlock,
 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface CommandPaletteProps {
   isOpen: boolean;

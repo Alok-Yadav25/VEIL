@@ -1,50 +1,43 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Shield,
-  Upload,
-  Lock,
-  Eye,
-  EyeOff,
-  FileText,
-  FileArchive,
-  Download,
-  Copy,
+  AlertTriangle,
   Check,
-  RefreshCw,
   ChevronDown,
   ChevronUp,
-  AlertTriangle,
-  Sparkles,
-  Sliders,
-  Maximize2,
+  Copy,
   Cpu,
-  Layers,
-  ArrowRight,
-  Plus,
+  Download,
+  Eye,
+  EyeOff,
+  FileArchive,
+  FileText,
+  Lock,
+  RefreshCw,
+  Upload
 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { VeilEmblem, VeilLogo } from '../../components/brand/VeilLogo';
+import { useToast } from '../../components/feedback/Toast';
 import { DotMatrixRipple } from '../../components/studio/DotMatrixRipple';
 import { ReticleOverlay } from '../../components/studio/ReticleOverlay';
 import { StudioSplitSlider } from '../../components/studio/StudioSplitSlider';
-import { VeilEmblem, VeilLogo } from '../../components/brand/VeilLogo';
-import { SAMPLE_CARRIERS, createSampleCarrierFile, SampleCarrier } from '../../utils/sampleCarriers';
 import { api } from '../../services/api';
-import { EncodeResponse, ExtractResponse, PreflightReport, BinaryEncodeResult } from '../../types';
-import { useToast } from '../../components/feedback/Toast';
+import { BinaryEncodeResult, ExtractResponse } from '../../types';
+import { evaluateCarrier } from '../../utils/capacity';
+import { offlineEncodeText, offlineExtractText } from '../../utils/offlineStegoEngine';
+import { createSampleCarrierFile, SAMPLE_CARRIERS, SampleCarrier } from '../../utils/sampleCarriers';
 
 export type StudioMode = 'hide' | 'extract';
 export type StudioStage = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface StudioWorkspaceProps {
   initialMode?: StudioMode;
-  onNavigateToView?: (viewId: string) => void;
   onStageChange?: (stage: StudioStage) => void;
   onModeChange?: (mode: StudioMode) => void;
 }
 
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   initialMode = 'hide',
-  onNavigateToView,
   onStageChange,
   onModeChange,
 }) => {
@@ -53,7 +46,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const payloadFileInputRef = useRef<HTMLInputElement>(null);
 
   // Workflow mode: 'hide' (Conceal Payload) or 'extract' (Recover Payload)
-  const [mode, setMode] = useState<StudioMode>(initialMode);
+  const mode = initialMode;
   const [stage, setStage] = useState<StudioStage>(2);
 
   // Synchronize stage changes with parent breadcrumb
@@ -82,10 +75,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [selectedStrategy, setSelectedStrategy] = useState<'KEYED_SCATTER' | 'SEQUENTIAL'>('KEYED_SCATTER');
+  const [selectedStrategy, setSelectedStrategy] = useState(2);
+  const [fecMode, setFecMode] = useState(1);
+  const [browserOnly, setBrowserOnly] = useState(false);
+  const [dualMode, setDualMode] = useState(false);
+  const [decoyMessage, setDecoyMessage] = useState('');
+  const [decoyPassword, setDecoyPassword] = useState('');
 
   // Capacity & Preflight calculation
-  const [preflight, setPreflight] = useState<PreflightReport | null>(null);
 
   // Processing state (Stage 5)
   const [isProcessing, setIsProcessing] = useState(false);
@@ -104,11 +101,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     ? new TextEncoder().encode(secretMessage).length
     : (secretFile?.size || 0);
 
-  // Real capacity calculation from preflight or carrier geometry
-  const rawCapacity = preflight?.evaluation?.rawCapacityBytes ||
-    (carrierDimensions ? Math.floor((carrierDimensions.width * carrierDimensions.height * 3) / 8) : 0);
-  const usableCapacity = preflight?.evaluation?.usableCapacityBytes || Math.max(0, rawCapacity - 66);
-  const utilizationPercent = usableCapacity > 0 ? Math.min(100, (payloadBytes / usableCapacity) * 100) : 0;
+  const effectiveStrategy = browserOnly ? 1 : dualMode ? 2 : selectedStrategy;
+  const effectiveFec = browserOnly ? 0 : fecMode;
+  const capacity = evaluateCarrier(carrierDimensions?.width || 0, carrierDimensions?.height || 0,
+    payloadBytes, payloadType === 'FILE' ? secretFile?.name || '' : '', effectiveStrategy, effectiveFec, dualMode ? 2 : 1);
+  const usableCapacity = capacity.usable;
+  const utilizationPercent = capacity.utilization;
+
+  // Revoke previews and results when the Studio closes or replaces an image.
+  useEffect(() => () => { if (carrierPreviewUrl) URL.revokeObjectURL(carrierPreviewUrl); }, [carrierPreviewUrl]);
+  useEffect(() => () => { if (encodeResult?.blobUrl) URL.revokeObjectURL(encodeResult.blobUrl); }, [encodeResult?.blobUrl]);
 
   // Format bytes helper
   const formatBytes = (bytes: number) => {
@@ -125,7 +127,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     setCarrierValidationError(null);
 
     // Basic MIME check
-    const validLosslessTypes = ['image/png', 'image/bmp', 'image/x-ms-bmp', 'image/tiff'];
+    const validLosslessTypes = ['image/png', 'image/bmp', 'image/x-ms-bmp'];
     if (!validLosslessTypes.includes(file.type) && !file.name.toLowerCase().endsWith('.png') && !file.name.toLowerCase().endsWith('.bmp')) {
       setCarrierValidationError('Lossless carrier required (PNG or BMP). Lossy formats like JPEG destroy LSB data.');
       setIsValidatingCarrier(false);
@@ -141,18 +143,26 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     img.onload = async () => {
       setCarrierDimensions({ width: img.naturalWidth, height: img.naturalHeight });
       try {
-        // Run backend preflight analysis
-        const analysis = await api.analyzeImage(file, Math.max(payloadBytes, 64));
-        setPreflight(analysis.preflightReport);
+        if (img.naturalWidth * img.naturalHeight > 4194304)
+          throw new Error('Carrier exceeds the 4,194,304 pixel budget');
+        if (browserOnly) {
+          setIsValidatingCarrier(false);
+          setStage(3);
+          return;
+        }
+        // Standard processing validates the carrier on the configured backend.
+        await api.analyzeImage(file, Math.max(payloadBytes, 64), '', effectiveStrategy, effectiveFec);
         setIsValidatingCarrier(false);
         setStage(3); // Advance to Stage 3 confirmation
       } catch (err: any) {
         setCarrierValidationError(err.message || 'Carrier preflight inspection failed');
+        setCarrierFile(null);
         setIsValidatingCarrier(false);
       }
     };
     img.onerror = () => {
       setCarrierValidationError('Failed to decode image raster. The file may be corrupt.');
+      setCarrierFile(null);
       setIsValidatingCarrier(false);
     };
     img.src = objectUrl;
@@ -183,10 +193,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     setCarrierFile(null);
     setCarrierPreviewUrl(null);
     setCarrierDimensions(null);
-    setPreflight(null);
     setCarrierValidationError(null);
     setEncodeResult(null);
     setExtractResult(null);
+    setPassword(''); setConfirmPassword(''); setDecoyPassword('');
+    setSecretMessage(''); setDecoyMessage(''); setSecretFile(null);
     setStage(2);
   };
 
@@ -209,32 +220,54 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       toastError('Passphrase Mismatch', 'Password and confirmation do not match.');
       return;
     }
-    if (usableCapacity > 0 && payloadBytes > usableCapacity) {
+    if (!capacity.fits || (dualMode && !evaluateCarrier(carrierDimensions!.width,carrierDimensions!.height,new TextEncoder().encode(decoyMessage).length,'',2,fecMode,2).fits)) {
       toastError('Capacity Exceeded', `Payload (${formatBytes(payloadBytes)}) exceeds carrier capacity (${formatBytes(usableCapacity)}).`);
       return;
     }
 
+    if (browserOnly && payloadType !== 'TEXT') {
+      toastError('Text required', 'Browser mode currently supports text payloads.'); return;
+    }
+    if (dualMode && (!decoyMessage || !decoyPassword || decoyPassword === password)) {
+      toastError('Decoy required', 'Enter decoy text and a different passphrase.'); return;
+    }
     setIsProcessing(true);
     setStage(5); // Stage 5: Processing Animation
     const startTime = performance.now();
 
     try {
       setExecutionStep(1); // Step 1: Validating carrier
-      await new Promise((r) => setTimeout(r, 280));
 
       setExecutionStep(2); // Step 2: Deriving key & encrypting
-      await new Promise((r) => setTimeout(r, 320));
 
       setExecutionStep(3); // Step 3: Embedding ciphertext
       
-      const result = payloadType === 'TEXT'
-        ? await api.encodeTextBinary(carrierFile, secretMessage, password)
-        : await api.encodeFileBinary(carrierFile, secretFile!, password);
+      let result: BinaryEncodeResult;
+      if (browserOnly) {
+        const output = await offlineEncodeText(carrierFile, secretMessage, password);
+        result = {blob:output.blob,outputFilename:'veil_browser.png',operationId:'browser',
+          width:output.width,height:output.height,payloadBytes:output.payloadBytes,
+          encryptedBytes:output.payloadBytes+24,carrierCapacityBytes:output.capacityBytes,
+          utilizationPercent:capacity.utilization,psnr:output.psnr,mse:output.mse,
+          encryptionAlgorithm:'AES-256-GCM',kdfAlgorithm:'PBKDF2-HMAC-SHA-256 (100,000)'};
+      } else if (dualMode) {
+        const output = await api.encodeDual(carrierFile,secretMessage,password,decoyMessage,decoyPassword,fecMode);
+        const bytes=Uint8Array.from(atob(output.encodedImageBase64.split(',').pop()!),c=>c.charCodeAt(0));
+        result={blob:new Blob([bytes],{type:'image/png'}),outputFilename:output.outputFilename,
+          operationId:output.operationId,width:output.width,height:output.height,
+          payloadBytes:output.primaryPayloadBytes,encryptedBytes:output.primaryPayloadBytes+output.decoyPayloadBytes,
+          carrierCapacityBytes:output.partitionCapacityBytes*2,utilizationPercent:capacity.utilization,
+          psnr:output.diffMetrics.psnrDb,mse:output.diffMetrics.mse,
+          encryptionAlgorithm:'AES-256-GCM (independent partitions)',kdfAlgorithm:'Argon2id'};
+      } else {
+        result = payloadType === 'TEXT'
+          ? await api.encodeTextBinary(carrierFile,secretMessage,password,selectedStrategy,fecMode)
+          : await api.encodeFileBinary(carrierFile,secretFile!,password,selectedStrategy,fecMode);
+      }
 
       const blobUrl = URL.createObjectURL(result.blob);
 
       setExecutionStep(4); // Step 4: Finalizing lossless output
-      await new Promise((r) => setTimeout(r, 200));
 
       const endTime = performance.now();
       setProcessingDurationSec((endTime - startTime) / 1000);
@@ -268,16 +301,20 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
     try {
       setExecutionStep(1);
-      await new Promise((r) => setTimeout(r, 250));
 
       setExecutionStep(2);
-      await new Promise((r) => setTimeout(r, 300));
 
       setExecutionStep(3);
-      const res = await api.extractPayload(carrierFile, password);
+      const res: ExtractResponse = browserOnly
+        ? await (async () => {
+            const recovered=await offlineExtractText(carrierFile,password);
+            return {operationId:'browser',payloadType:'TEXT',recoveredText:recovered.text,
+              recoveredSizeBytes:recovered.payloadBytes,authenticationPassed:true,envelopeVersion:3,
+              encryptionAlgorithm:'AES-256-GCM',keyDerivationAlgorithm:'PBKDF2-HMAC-SHA-256',fecMode:'None'};
+          })()
+        : await api.extractPayload(carrierFile, password);
 
       setExecutionStep(4);
-      await new Promise((r) => setTimeout(r, 150));
 
       const endTime = performance.now();
       setProcessingDurationSec((endTime - startTime) / 1000);
@@ -304,7 +341,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     if (!extractResult?.recoveredFileBase64) return;
     const a = document.createElement('a');
     a.href = `data:application/octet-stream;base64,${extractResult.recoveredFileBase64}`;
-    a.download = extractResult.originalFilename || 'extracted_payload.bin';
+    a.download = extractResult.sanitizedFilename || 'extracted_payload.bin';
     a.click();
   };
 
@@ -318,6 +355,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
   return (
     <div className="flex-1 flex flex-col bg-ambient-obsidian relative min-h-full">
+      <div className="mx-auto w-full max-w-7xl px-6 pt-4 text-sm text-slate-300">
+        <label className="flex gap-3 items-center">
+          <input type="checkbox" aria-label="Process in browser only" checked={browserOnly}
+            disabled={!!carrierFile || isProcessing} onChange={e=>{setBrowserOnly(e.target.checked);setDualMode(false);setPayloadType('TEXT');}} />
+          Process in browser only (text, sequential embedding)
+        </label>
+        <p className="text-xs text-slate-400 mt-1">{browserOnly
+          ? 'Image, message and passphrase stay in this browser. No backend preflight or history requests are made by this workspace.'
+          : 'Standard mode sends images, payloads and passphrases to the configured backend. Use a server you trust.'}</p>
+      </div>
       {/* Hidden file inputs */}
       <input
         ref={fileInputRef}
@@ -424,7 +471,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           <div>
             <span className="dark:text-[#737B8C] text-slate-500 block text-[10px] tracking-wider uppercase">STRATEGY</span>
             <span className="text-violet-600 dark:text-[#A78BFA] font-medium block mt-0.5">
-              {selectedStrategy === 'KEYED_SCATTER' ? 'Keyed Feistel PRNG' : 'Sequential LSB'}
+              {effectiveStrategy === 2 ? 'Keyed Feistel PRNG' : effectiveStrategy === 3 ? 'Experimental DCT' : 'Sequential LSB'}
             </span>
           </div>
           <div>
@@ -614,7 +661,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <h2 className="text-2xl sm:text-3xl font-medium dark:text-[#F4F5F7] text-slate-900 tracking-tight mb-2">
                 Choose a carrier image for{' '}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-600 to-cyan-500 dark:from-[#A78BFA] dark:to-[#67E8F9] font-semibold">
-                  Zero-Trace Steganography.
+                  Encrypted Image Steganography.
                 </span>
               </h2>
 
@@ -801,7 +848,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <div className="rounded-2xl bg-[#171B25] border border-[#282D39] p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between text-xs font-mono">
                     <div className="flex items-center gap-2">
-                      <span className="text-[#9299A8]">CAPACITY USAGE:</span>
+                      <span className="text-[#9299A8]">{dualMode ? 'CAPACITY PER PARTITION:' : 'CAPACITY USAGE:'}</span>
                       <span className="text-[#F4F5F7] font-semibold">
                         {formatBytes(payloadBytes)} / {formatBytes(usableCapacity)}
                       </span>
@@ -840,6 +887,24 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 {/* Hide Payload Form */}
                 {mode === 'hide' ? (
                   <>
+                    {!browserOnly && <div className="rounded-2xl border border-slate-700 p-4 space-y-3 text-sm text-slate-200">
+                      <label className="block">Embedding method
+                        <select aria-label="Embedding method" disabled={dualMode} value={dualMode ? 2 : selectedStrategy} onChange={e=>setSelectedStrategy(Number(e.target.value))} className="ml-2 bg-slate-900 rounded p-2">
+                          <option value={2}>Keyed scatter</option><option value={1}>Sequential LSB</option><option value={3}>DCT (experimental, PNG only)</option>
+                        </select>
+                      </label>
+                      <label className="block">Error correction
+                        <select aria-label="Error correction" value={fecMode} onChange={e=>setFecMode(Number(e.target.value))} className="ml-2 bg-slate-900 rounded p-2">
+                          <option value={0}>None</option><option value={1}>Balanced</option><option value={2}>High redundancy</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={dualMode} onChange={e=>{setDualMode(e.target.checked);setPayloadType('TEXT');}} /> Include a separate decoy message</label>
+                      {dualMode && <div className="space-y-2">
+                        <p className="text-xs text-slate-400">Two independently encrypted partitions. This does not hide the existence of a second structured payload.</p>
+                        <textarea aria-label="Decoy message" value={decoyMessage} onChange={e=>setDecoyMessage(e.target.value)} placeholder="Decoy message" className="w-full bg-slate-900 rounded p-2" />
+                        <input aria-label="Decoy passphrase" type="password" value={decoyPassword} onChange={e=>setDecoyPassword(e.target.value)} placeholder="Different decoy passphrase" className="w-full bg-slate-900 rounded p-2" />
+                      </div>}
+                    </div>}
                     {/* CARD 1: Secret Payload Editor */}
                     <div className="rounded-2xl bg-[#171B25] border border-[#282D39] focus-within:border-[#8B5CF6] transition-colors p-4 flex flex-col gap-3">
                       <div className="flex items-center justify-between">
@@ -862,6 +927,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                           </button>
                           <button
                             type="button"
+                            disabled={browserOnly || dualMode}
                             onClick={() => setPayloadType('FILE')}
                             className={`px-2 py-0.5 text-xs rounded font-medium transition-colors ${
                               payloadType === 'FILE' ? 'bg-[#171B25] text-white shadow-sm' : 'text-slate-400'
@@ -952,9 +1018,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                           <Cpu className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-[#F4F5F7] font-semibold">Keyed LSB Scattering</p>
+                          <p className="text-[#F4F5F7] font-semibold">{effectiveStrategy === 2 ? 'Keyed LSB Scattering' : effectiveStrategy === 3 ? 'Experimental DCT' : 'Sequential LSB'}</p>
                           <p className="text-[#9299A8] text-[11px]">
-                            Cycle-walking Luby-Rackoff Feistel permutation (O(1) Memory)
+                            Selected strategy and error correction are included in the encoding request.
                           </p>
                         </div>
                       </div>
@@ -967,7 +1033,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleExecuteHide}
-                      disabled={isProcessing || !password || (payloadType === 'TEXT' ? !secretMessage.trim() : !secretFile)}
+                      disabled={isProcessing || !password || password !== confirmPassword || !capacity.fits || (payloadType === 'TEXT' ? !secretMessage.trim() : !secretFile)}
                       className="w-full h-12 rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 text-white font-semibold text-sm hover:shadow-[0_0_24px_rgba(139,92,246,0.5)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none mt-2 shadow-lg"
                     >
                       <Lock className="w-4 h-4" />
@@ -1008,7 +1074,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[#171B25]/60 border border-[#282D39] text-xs text-[#9299A8] leading-relaxed">
-                      VEIL automatically inspects the bootstrap envelope header, identifies the embedding strategy (Keyed Scatter V2 or Sequential V1), executes the corresponding Feistel inverse permutation, and verifies the AES-256-GCM authentication tag.
+                      VEIL automatically inspects the bootstrap envelope header, identifies the embedding strategy (Keyed Scatter V2 or Sequential V1), reads the corresponding payload positions, and verifies the AES-256-GCM authentication tag.
                     </div>
 
                     <button
@@ -1174,7 +1240,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                         {mode === 'hide' ? 'Embedding Completed' : 'Payload Recovered'}
                       </h4>
                       <p className="text-xs font-mono text-[#9299A8]">
-                        Processed in {processingDurationSec.toFixed(2)}s · Zero Data Loss
+                        Processed in {processingDurationSec.toFixed(2)}s · Recoverability verified
                       </p>
                     </div>
                   </div>
@@ -1310,7 +1376,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                             <FileArchive className="w-5 h-5 text-violet-400" />
                             <div>
                               <p className="text-sm font-semibold text-white">
-                                {extractResult.originalFilename || 'extracted_payload.bin'}
+                                {extractResult.sanitizedFilename || 'extracted_payload.bin'}
                               </p>
                               <p className="text-xs font-mono text-slate-500">
                                 {formatBytes(extractResult.recoveredSizeBytes || 0)}

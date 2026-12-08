@@ -30,6 +30,7 @@ public class OperationHistoryRepositoryTest {
         jdbcTemplate.execute("""
             CREATE TABLE operation_history (
                 id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL DEFAULT 'local',
                 operation_type TEXT NOT NULL,
                 payload_type TEXT,
                 input_filename TEXT,

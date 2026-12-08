@@ -1,3 +1,5 @@
+> Historical snapshot retained for context. Earlier implementation directives, deployment claims and measurements may be outdated. See the current [README](../../README.md) and source configuration.
+
 # Architectural Evaluation: Lossy Compression Robustness and Reed-Solomon Error Correction in Spatial LSB Steganography
 
 **Platform:** VEIL — Secure Digital Steganography Platform  

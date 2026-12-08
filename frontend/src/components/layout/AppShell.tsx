@@ -1,25 +1,19 @@
-import React, { useState } from 'react';
-import {
-  Lock,
-  Eye,
-  SlidersHorizontal,
-  Activity,
-  History,
-  Compass,
-  Terminal,
-  Menu,
-  X,
-  ChevronRight,
-  Shield,
-  Layers,
-  Github,
-  ExternalLink,
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { VeilVectorSymbol, VeilEmblem } from '../brand/VeilLogo';
-import { BottomStatusBar } from './BottomStatusBar';
-import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import clsx from 'clsx';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  Github,
+  Lock,
+  Menu,
+  Terminal,
+  X
+} from 'lucide-react';
+import React, { useState } from 'react';
+import { VeilVectorSymbol } from '../brand/VeilLogo';
+import { ThemeSwitcher } from '../ui/ThemeSwitcher';
+import { BottomStatusBar } from './BottomStatusBar';
 
 export interface AppShellProps {
   currentView: string;
@@ -28,7 +22,6 @@ export interface AppShellProps {
   children: React.ReactNode;
   engineStatus?: string;
   isProcessing?: boolean;
-  studioStage?: number;
   studioMode?: 'hide' | 'extract';
   onStudioModeChange?: (mode: 'hide' | 'extract') => void;
 }
@@ -40,7 +33,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
   engineStatus,
   isProcessing,
-  studioStage = 2,
   studioMode = 'hide',
   onStudioModeChange,
 }) => {

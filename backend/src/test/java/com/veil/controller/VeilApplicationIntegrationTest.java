@@ -1,11 +1,11 @@
 package com.veil.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -60,8 +60,8 @@ public class VeilApplicationIntegrationTest {
         mockMvc.perform(get("/api/v1/security/info"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cipher").value("AES-256-GCM (Authenticated Encryption with Associated Data)"))
-                .andExpect(jsonPath("$.keyDerivation").value("PBKDF2-HMAC-SHA-256"))
-                .andExpect(jsonPath("$.localOnlyProcessing").value(true));
+                .andExpect(jsonPath("$.keyDerivation").value("Argon2id (19 MiB, 2 iterations, 1 lane)"))
+                .andExpect(jsonPath("$.localOnlyProcessing").value(false));
     }
 
     @Test

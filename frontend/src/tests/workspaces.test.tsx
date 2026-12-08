@@ -1,9 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import { describe, expect, it } from 'vitest';
 import { BitPlaneInspector } from '../features/image-intelligence/BitPlaneInspector';
-import { MultiCarrierWorkspace } from '../features/sharding/MultiCarrierWorkspace';
 import { ProvenanceWorkspace } from '../features/provenance/ProvenanceWorkspace';
+import { MultiCarrierWorkspace } from '../features/sharding/MultiCarrierWorkspace';
 
 describe('BitPlaneInspector Component', () => {
   it('renders bit plane lab title and instructions', () => {

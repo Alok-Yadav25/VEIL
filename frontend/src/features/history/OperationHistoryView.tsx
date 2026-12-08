@@ -1,24 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Clock,
-  Search,
-  Filter,
-  Trash2,
-  Lock,
-  Unlock,
+  ArrowRight,
   BarChart2,
   CheckCircle2,
-  XCircle,
-  Eye,
-  FileText,
-  AlertTriangle,
-  ArrowRight,
+  Lock,
+  Search,
+  Trash2,
+  Unlock,
+  XCircle
 } from 'lucide-react';
-import { Card } from '../../components/shared/Card';
-import { Button } from '../../components/shared/Button';
-import { Modal } from '../../components/shared/Modal';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/feedback/Toast';
-import { api, ApiError } from '../../services/api';
+import { Modal } from '../../components/shared/Modal';
+import { api } from '../../services/api';
 import { OperationRecord } from '../../types';
 
 interface OperationHistoryViewProps {
@@ -26,7 +19,7 @@ interface OperationHistoryViewProps {
 }
 
 export const OperationHistoryView: React.FC<OperationHistoryViewProps> = ({ onNavigate }) => {
-  const { success, error: toastError, info } = useToast();
+  const { success, error: toastError } = useToast();
 
   const [records, setRecords] = useState<OperationRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);

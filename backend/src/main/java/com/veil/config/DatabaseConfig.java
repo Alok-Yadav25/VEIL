@@ -49,6 +49,17 @@ public class DatabaseConfig {
             ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new ClassPathResource("schema.sql"));
             populator.populate(conn);
 
+            // Existing databases retain their rows, but pre-session rows are not exposed to browsers.
+            try (Statement stmt = conn.createStatement()) {
+                boolean ownerColumn = false;
+                try (ResultSet columns = stmt.executeQuery("PRAGMA table_info(operation_history)")) {
+                    while (columns.next()) if ("owner_id".equals(columns.getString("name"))) ownerColumn = true;
+                }
+                if (!ownerColumn) stmt.executeUpdate("ALTER TABLE operation_history ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'");
+                stmt.executeUpdate("CREATE INDEX IF NOT EXISTS idx_history_owner_created ON operation_history(owner_id, created_at DESC)");
+                stmt.executeUpdate("INSERT OR IGNORE INTO schema_version VALUES (2, 'Session-scoped history', datetime('now'))");
+            }
+
             // Record schema migration version if not already present
             try (Statement stmt = conn.createStatement()) {
                 ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM schema_version WHERE version = 1");

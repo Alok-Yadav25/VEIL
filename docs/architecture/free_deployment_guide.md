@@ -1,3 +1,5 @@
+> Historical snapshot retained for context. Earlier implementation directives, deployment claims and measurements may be outdated. See the current [README](../../README.md) and source configuration.
+
 # VEIL — Free Cloud Deployment Guide
 
 This guide details the best 100% free hosting options to deploy the entire **VEIL** platform (React frontend, Spring Boot 3 Java 21 backend, and embedded SQLite).

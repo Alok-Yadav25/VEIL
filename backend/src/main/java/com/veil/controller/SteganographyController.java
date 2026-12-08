@@ -35,19 +35,22 @@ public class SteganographyController {
     private final ImageDiffCalculator imageDiffCalculator;
     private final DualPayloadService dualPayloadService;
     private final MultiCarrierShardingService multiCarrierShardingService;
+    private final com.veil.service.HistoryService historyService;
 
     public SteganographyController(
             SteganographyService steganographyService,
             ImageProcessingService imageProcessingService,
             ImageDiffCalculator imageDiffCalculator,
             DualPayloadService dualPayloadService,
-            MultiCarrierShardingService multiCarrierShardingService
+            MultiCarrierShardingService multiCarrierShardingService,
+            com.veil.service.HistoryService historyService
     ) {
         this.steganographyService = steganographyService;
         this.imageProcessingService = imageProcessingService;
         this.imageDiffCalculator = imageDiffCalculator;
         this.dualPayloadService = dualPayloadService;
         this.multiCarrierShardingService = multiCarrierShardingService;
+        this.historyService = historyService;
     }
 
     @PostMapping(value = "/encode/text", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -255,7 +258,7 @@ public class SteganographyController {
                 result = steganographyService.extractPayload(
                         imageFile.getBytes(),
                         imageFile.getOriginalFilename(),
-                        passwordChars
+                        passwordChars, false
                 );
             } catch (com.veil.exception.PayloadCorruptedException ex) {
                 // If standard envelope header was not found, attempt dual-payload plausible deniability extraction
@@ -292,6 +295,11 @@ public class SteganographyController {
             );
 
             return ResponseEntity.ok(response);
+        } catch (RuntimeException ex) {
+            historyService.recordFailure(com.veil.model.OperationType.EXTRACT_PAYLOAD,
+                    com.veil.model.PayloadTypeEnum.UNKNOWN,
+                    com.veil.util.FilenameSanitizer.sanitize(imageFile.getOriginalFilename()), ex.getClass().getSimpleName());
+            throw ex;
         } finally {
             java.util.Arrays.fill(passwordChars, '\0');
         }
@@ -454,9 +462,9 @@ public class SteganographyController {
 
         ImageDiffCalculator.DiffMetrics metrics = imageDiffCalculator.compare(original, encoded);
 
-        String verdict = metrics.modifiedPixels() > 0 ? "LSB MODIFICATIONS DETECTED" : "IMAGES ARE PIXEL-IDENTICAL";
+        String verdict = metrics.modifiedPixels() > 0 ? "PIXEL DIFFERENCES DETECTED" : "IMAGES ARE PIXEL-IDENTICAL";
         String explanation = metrics.modifiedPixels() > 0
-                ? String.format("%d pixels (%.3f%% of the image) were modified with ±1 channel value adjustments to conceal the encrypted envelope. PSNR is %.2f dB.",
+                ? String.format("%d pixels (%.3f%% of the image) differ. PSNR is %.2f dB. Differences alone do not establish steganography.",
                 metrics.modifiedPixels(), metrics.modifiedPercentage(), metrics.psnrDb())
                 : "No differences were detected between the two images.";
 

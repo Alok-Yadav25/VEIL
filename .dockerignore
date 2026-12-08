@@ -22,3 +22,6 @@ backend/*.db-shm
 .idea
 .vscode
 *.iml
+
+# Unified static resources are regenerated in the frontend build stage.
+backend/src/main/resources/static

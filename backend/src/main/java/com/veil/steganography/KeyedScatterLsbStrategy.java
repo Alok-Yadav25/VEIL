@@ -86,12 +86,7 @@ public class KeyedScatterLsbStrategy implements EmbeddingStrategy {
         // 1. Create working copy preserving color model
         int imageType = carrier.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
         BufferedImage encoded = new BufferedImage(width, height, imageType);
-        Graphics2D g2d = encoded.createGraphics();
-        try {
-            g2d.drawImage(carrier, 0, 0, null);
-        } finally {
-            g2d.dispose();
-        }
+        encoded.getRaster().setRect(carrier.getRaster());
 
         int version = (payloadBytes.length > 4) ? (payloadBytes[4] & 0xFF) : 2;
         int headerSize = (version >= 3) ? StegoConstants.ENVELOPE_HEADER_SIZE_BYTES_V3 :

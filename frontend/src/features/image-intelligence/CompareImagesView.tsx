@@ -1,21 +1,15 @@
-import React, { useState, useEffect } from 'react';
 import {
-  SlidersHorizontal,
-  ArrowLeftRight,
   AlertCircle,
-  Sparkles,
+  ArrowLeftRight,
   RefreshCw,
-  CheckCircle2,
-  Info,
-  Maximize2,
+  Sparkles
 } from 'lucide-react';
-import { ImageDropzone } from '../../components/upload/ImageDropzone';
+import React, { useEffect, useState } from 'react';
 import { ImageCompareSlider } from '../../components/image/ImageCompareSlider';
-import { Button } from '../../components/shared/Button';
-import { Card } from '../../components/shared/Card';
+import { ImageDropzone } from '../../components/upload/ImageDropzone';
 import { api, ApiError } from '../../services/api';
 import { CompareResponse } from '../../types';
-import { SAMPLE_CARRIERS, createSampleCarrierFile } from '../../utils/sampleCarriers';
+import { createSampleCarrierFile, SAMPLE_CARRIERS } from '../../utils/sampleCarriers';
 
 interface CompareImagesViewProps {
   initialOriginalFile?: File | null;

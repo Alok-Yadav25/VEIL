@@ -22,7 +22,6 @@ replay_pid*
 
 # Maven
 backend/target/
-backend/.mvn/
 backend/*.flattened-pom.xml
 
 # Node.js
@@ -30,6 +29,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/.cache/
 frontend/*.tsbuildinfo
+backend/src/main/resources/static/
 
 # Test outputs
 coverage/

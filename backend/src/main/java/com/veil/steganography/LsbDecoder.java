@@ -83,7 +83,7 @@ public class LsbDecoder {
 
         PayloadCodec.HeaderInfo header = extractHeader(image);
 
-        int totalRequiredBytes = header.totalHeaderSize() + header.ciphertextLength();
+        long totalRequiredBytes = (long) header.totalHeaderSize() + header.ciphertextLength();
         if (totalRequiredBytes > availableBytes) {
             throw new PayloadCorruptedException(
                     String.format("Header declared %d bytes, but carrier capacity is only %d bytes.", totalRequiredBytes, availableBytes),

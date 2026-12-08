@@ -1,10 +1,9 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../app/providers/ThemeProvider';
-import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
-import { HeroSection } from '../components/landing/HeroSection';
 import { FaqSection } from '../components/landing/FaqSection';
+import { HeroSection } from '../components/landing/HeroSection';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 
 describe('ThemeSwitcher component', () => {
   it('renders with role="switch" and toggles theme on click', () => {
@@ -46,7 +45,7 @@ describe('HeroSection component', () => {
 
     expect(screen.getByText('Hide in plain sight.')).toBeInTheDocument();
     expect(screen.getByText('Privacy, embedded in pixels.')).toBeInTheDocument();
-    expect(screen.getByText('Zero Remote Egress')).toBeInTheDocument();
+    expect(screen.getByText('Choose Processing Location')).toBeInTheDocument();
     expect(screen.getByText('Authenticated AEAD')).toBeInTheDocument();
     expect(screen.getByText('Reed-Solomon FEC')).toBeInTheDocument();
     expect(screen.getByText('Shamir (K, N) Sharding')).toBeInTheDocument();

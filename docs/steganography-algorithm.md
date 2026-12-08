@@ -1,48 +1,19 @@
-# VEIL Steganography Algorithm Specification
+# Embedding algorithms
 
-## 1. Pixel Channel Traversal
+Sequential LSB (1): row-major RGB channels, excluding alpha. A changed channel differs by at most one. Keyed scatter (2, default): sequential public header, then password-derived six-round Feistel/cycle-walking permutation of remaining channels. The permutation avoids a full coordinate array; complete processing still requires raster/payload memory.
 
-VEIL uses sequential 1-bit Least Significant Bit (LSB) embedding across uncompressed raster color channels:
+DCT (3, experimental): four selected luminance coefficients per 8x8 block with quantization step 14, reconstructed to PNG. Header remains in spatial LSBs. This is not a JPEG-stream/recompression-resistant implementation. Its body capacity is floor(floor(width/8)*floor(height/8)/2) bytes; the public header uses spatial channels separately.
 
-1. **Carrier Normalization**: The image is decoded into a 32-bit `BufferedImage.TYPE_INT_ARGB` or 24-bit `BufferedImage.TYPE_INT_RGB` representation.
-2. **Channel Selection**:
-   - Channel 0: **Red** (Bits 16..23)
-   - Channel 1: **Green** (Bits 8..15)
-   - Channel 2: **Blue** (Bits 0..7)
-   - **Alpha Channel** (Bits 24..31) is **never modified**. This avoids transparency corruption, visual artifacts, and PNG alpha decoding glitches.
-3. **Raster Traversal Order**:
-   - Outer loop: Row by row (`y` from 0 to `height - 1`)
-   - Inner loop: Column by column (`x` from 0 to `width - 1`)
-   - Per pixel: Red channel LSB $\rightarrow$ Green channel LSB $\rightarrow$ Blue channel LSB
+Spatial raw capacity is floor(width*height*3/8). Let P be content bytes, F UTF-8 filename bytes, and M=P+F+24 (plaintext framing plus GCM tag). Total v3 sizes:
 
----
+```text
+none:     44 + M
+balanced: 44 + 6 + M + 18 * ceil(M/239)
+high:     44 + 6 + M + 34 * ceil(M/223)
+```
 
-## 2. Bit Ordering
+Both frontend and backend use these exact costs. The maximum usable payload is found against the selected strategy's capacity. Backend execution validates again before deriving keys or embedding.
 
-Each byte of the serialized binary envelope is unpacked Most Significant Bit (MSB) first:
-- Bit 7 $\rightarrow$ Channel LSB
-- Bit 6 $\rightarrow$ Channel LSB
-- ...
-- Bit 0 $\rightarrow$ Channel LSB
+Encoding writes/reopens the PNG, checks extracted encoded ciphertext, decodes FEC, authenticates/decrypts and compares plaintext. Image differences report MSE, PSNR, changed pixels and mask. These are fidelity measurements, not steganalysis proof.
 
-To set the LSB:
-$$\text{channelValue}' = (\text{channelValue} \ \& \ \text{0xFE}) \ | \ \text{bitValue}$$
-
-To extract the LSB:
-$$\text{bitValue} = \text{channelValue} \ \& \ 1$$
-
----
-
-## 3. Capacity Calculation Formulation
-
-For an image with width $W$ and height $H$:
-
-$$\text{Total Pixels} = W \times H$$
-$$\text{Total Available Bits} = W \times H \times 3$$
-$$\text{Raw Capacity (Bytes)} = \left\lfloor \frac{W \times H \times 3}{8} \right\rfloor$$
-
-$$\text{Minimum Framing Overhead} = 42 \text{ B (Envelope)} + 16 \text{ B (GCM Tag)} + 8 \text{ B (Plaintext Header)} = 66 \text{ Bytes}$$
-
-$$\text{Usable Capacity} = \max(0, \text{Raw Capacity} - 66 - \text{filenameLength})$$
-
-$$\text{Capacity Utilization (\%)} = \left( \frac{\text{Payload Size} + \text{Overhead}}{\text{Raw Capacity}} \right) \times 100$$
+Dual mode uses independent even/odd channel partitions of the same LSB plane, not separate bit planes. Each has separate keys and roughly half the available channels. Preserving RGB under transparent alpha is necessary for backend copies. Browser embedding requires opaque carriers because Canvas may discard transparent RGB during PNG serialization.

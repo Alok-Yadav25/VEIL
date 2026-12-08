@@ -1,17 +1,14 @@
-import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
-  Shield,
-  Lock,
-  Layers,
-  Award,
-  Share2,
-  HardDrive,
-  Cpu,
-  SlidersHorizontal,
   BookOpen,
+  HardDrive,
+  Layers,
+  Lock,
+  Share2,
+  SlidersHorizontal
 } from 'lucide-react';
+import React, { useState } from 'react';
 
 export interface HeroSectionProps {
   onNavigate: (viewId: string) => void;
@@ -36,8 +33,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
   const capabilities = [
     {
-      label: 'Zero Remote Egress',
-      desc: '100% Local loopback & WebCrypto processing',
+      label: 'Choose Processing Location',
+      desc: 'Trusted backend or browser-only text mode',
       icon: <HardDrive className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />,
     },
     {
@@ -67,7 +64,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
         
         {/* Left Column: Editorial Headline & Actions */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
           className="lg:col-span-7 space-y-6"
@@ -143,7 +140,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
         {/* Right Column: Layered Photographic Installation */}
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+          initial={false}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
           className="lg:col-span-5 relative min-h-[360px] sm:min-h-[420px] flex items-center justify-center"
@@ -173,6 +170,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
             <div className="relative w-full h-full rounded-xl overflow-hidden bg-slate-900">
               <img
                 src="/samples/cyber_mesh.jpg"
+                {...{ fetchpriority: 'high' }}
+                decoding="async"
                 alt="Carrier Inspection Master"
                 className="w-full h-full object-cover filter contrast-[1.05] brightness-90"
               />
@@ -195,6 +194,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
             <div className="w-full h-full rounded-lg overflow-hidden relative bg-slate-900">
               <img
                 src="/samples/obsidian_core.jpg"
+                loading="lazy"
+                decoding="async"
                 alt="Secondary Inspection Tile"
                 className="w-full h-full object-cover filter brightness-95"
               />
@@ -219,6 +220,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
             <div className="w-full h-full rounded-lg overflow-hidden relative bg-slate-900">
               <img
                 src="/samples/deep_slate.jpg"
+                loading="lazy"
+                decoding="async"
                 alt="Tertiary Slate Tile"
                 className="w-full h-full object-cover filter brightness-90"
               />

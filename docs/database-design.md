@@ -1,60 +1,11 @@
-# VEIL Database Design & SQLite Integration
+# Database
 
-## 1. Storage Location & Technology
+SQLite via JdbcTemplate stores operation metadata. Hikari uses a maximum of five connections, WAL mode, a five-second busy timeout and synchronous=NORMAL. The default path is veil.db relative to the process; SQLITE_DB_PATH overrides it.
 
-- **Database**: SQLite 3
-- **Driver**: Xerial SQLite JDBC (`org.xerial:sqlite-jdbc:3.46.1.0`)
-- **Default Database File**: `backend/veil.db`
-- **Connection Management**: HikariCP connection pool configured for loopback persistence.
+`schema_version` records applied versions. `operation_history` contains ID, owner_id, operation/payload type, input/output filename, created/completed times, status, dimensions, payload/encrypted size, estimated capacity, format version and failure category. No image, message, password or key column exists.
 
----
+Schema version 2 adds session ownership and an owner/created-time index. Existing rows are preserved under legacy scope. Browser records use a SHA-256 digest of the current HttpOnly session ID; all repository reads/deletions/updates filter on that owner. A client cannot use an operation ID to access another session's record. CLI/direct non-HTTP calls use local scope. There are no user accounts or ownership-recovery mechanism.
 
-## 2. Relational Schema
+History persistence is best-effort: errors are logged without losing an otherwise successful image operation. Losing the browser session prevents access to its old metadata. The session store is in-memory, so server restart also changes browser history access even if SQLite persists. A durable user-account history system is outside the current design.
 
-### `schema_version`
-Tracks database migration version.
-
-```sql
-CREATE TABLE IF NOT EXISTS schema_version (
-    version INTEGER PRIMARY KEY,
-    description TEXT NOT NULL,
-    applied_at TEXT NOT NULL
-);
-```
-
-### `operation_history`
-Records non-sensitive operational audit metadata.
-
-```sql
-CREATE TABLE IF NOT EXISTS operation_history (
-    id TEXT PRIMARY KEY,
-    operation_type TEXT NOT NULL,
-    payload_type TEXT,
-    input_filename TEXT,
-    output_filename TEXT,
-    created_at TEXT NOT NULL,
-    completed_at TEXT,
-    status TEXT NOT NULL,
-    input_image_width INTEGER,
-    input_image_height INTEGER,
-    payload_size_bytes INTEGER,
-    encrypted_payload_size_bytes INTEGER,
-    estimated_capacity_bytes INTEGER,
-    format_version INTEGER,
-    failure_category TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_operation_history_created_at ON operation_history(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_operation_history_status ON operation_history(status);
-CREATE INDEX IF NOT EXISTS idx_operation_history_op_type ON operation_history(operation_type);
-```
-
----
-
-## 3. Privacy & Zero-Knowledge Guarantee
-
-1. **Passwords**: Plaintext passwords are NEVER stored in SQLite.
-2. **Derived Keys**: AES-256 keys derived via PBKDF2 are NEVER stored in SQLite.
-3. **Plaintext Messages**: Secret messages are NEVER stored in SQLite.
-4. **File Payloads**: Secret file bytes are NEVER stored in SQLite.
-5. **Absolute Paths**: Server filesystem paths are sanitized and NEVER exposed in database records.
+Compose mounts a named volume at /app/data. The free Render descriptor has no persistent disk and must be treated as ephemeral. Filesystem backups and deletion policies belong to the operator. Tests use temporary databases and do not alter the working veil.db.

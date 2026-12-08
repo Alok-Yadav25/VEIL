@@ -1,10 +1,10 @@
+import { AlertTriangle, Download, KeyRound, Share2, ShieldCheck } from 'lucide-react';
 import React, { useState } from 'react';
-import { Share2, KeyRound, Download, CheckCircle2, AlertTriangle, ShieldCheck, Layers, FileText, ArrowRight } from 'lucide-react';
+import { PasswordField } from '../../components/forms/PasswordField';
 import { Button } from '../../components/shared/Button';
 import { Card } from '../../components/shared/Card';
-import { PasswordField } from '../../components/forms/PasswordField';
 import { api, ApiError } from '../../services/api';
-import { SplitResult, CombineResult } from '../../types';
+import { CombineResult, SplitResult } from '../../types';
 
 export const MultiCarrierWorkspace: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'SPLIT' | 'COMBINE'>('SPLIT');
@@ -15,7 +15,7 @@ export const MultiCarrierWorkspace: React.FC = () => {
   const [threshold, setThreshold] = useState<number>(2);
   const [splitPassword, setSplitPassword] = useState<string>('');
   const [fecMode, setFecMode] = useState<number>(1);
-  const [strategyCode, setStrategyCode] = useState<number>(2);
+  const strategyCode = 2;
   const [isSplitting, setIsSplitting] = useState<boolean>(false);
   const [splitResult, setSplitResult] = useState<SplitResult | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
@@ -28,8 +28,8 @@ export const MultiCarrierWorkspace: React.FC = () => {
   const [combineError, setCombineError] = useState<string | null>(null);
 
   const handleSplit = async () => {
-    if (splitFiles.length < 2) {
-      setSplitError('Please provide at least 2 carrier images.');
+    if (splitFiles.length < 2 || splitFiles.length > 8) {
+      setSplitError('Please provide between 2 and 8 carrier images.');
       return;
     }
     if (!secretMessage.trim()) {
@@ -105,7 +105,7 @@ export const MultiCarrierWorkspace: React.FC = () => {
           </span>
         </div>
         <p className="text-xs text-slate-400 mt-1">
-          Distribute a secret across N independent carrier images. Any subset of K carriers can reconstruct the original secret, while K - 1 or fewer carriers reveal zero information.
+          Distribute a secret across N independent carrier images. Any subset of K carriers can reconstruct the original secret, while fewer than K cannot reconstruct it. New shares hide their integrity-check salt until reconstruction.
         </p>
       </div>
 

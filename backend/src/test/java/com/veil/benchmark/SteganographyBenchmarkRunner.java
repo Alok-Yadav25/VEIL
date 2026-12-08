@@ -75,6 +75,7 @@ public class SteganographyBenchmarkRunner {
         System.out.println("================================================================================");
 
         VeilProperties properties = new VeilProperties();
+        properties.getSteganography().setMaxImagePixels(16777216);
         properties.getCrypto().setPbkdf2Iterations(10000);
 
         ImageValidator validator = new ImageValidator(properties);

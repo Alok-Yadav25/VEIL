@@ -30,6 +30,8 @@ public class ConcurrencyAndFailureTest {
 
     @BeforeEach
     void setUp() {
+        // Direct threaded repository calls use the non-HTTP local scope.
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
         repository.clearAll();
     }
 

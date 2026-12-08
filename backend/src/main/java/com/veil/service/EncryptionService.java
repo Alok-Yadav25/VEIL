@@ -53,7 +53,7 @@ public class EncryptionService {
         if (kdfId == CryptoConstants.KDF_ID_ARGON2ID) {
             masterKey = argon2idKeyDeriver.deriveDefaultKey(password, salt);
         } else if (kdfId == CryptoConstants.KDF_ID_PBKDF2_SHA256) {
-            int iterations = properties.getCrypto().getPbkdf2Iterations();
+            int iterations = CryptoConstants.DEFAULT_PBKDF2_ITERATIONS;
             masterKey = pbkdf2KeyDeriver.deriveKey(password, salt, iterations, CryptoConstants.KEY_LENGTH_BITS);
         } else {
             throw new CryptographicException("Unsupported KDF algorithm identifier: " + kdfId, "UNSUPPORTED_KDF");

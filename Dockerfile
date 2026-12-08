@@ -1,13 +1,13 @@
 # ==============================================================================
 # VEIL MULTI-STAGE DOCKERFILE
 # Builds React Frontend + Spring Boot Backend into a unified production container
-# Optimized for Render, Koyeb, Hugging Face Spaces (512MB RAM free tier safe)
+# Unified frontend/backend container; decoded pixel and concurrent request limits are enforced
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
 # Stage 1: Build Frontend SPA (React + TypeScript + Vite)
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
@@ -17,7 +17,7 @@ COPY frontend ./
 RUN npm run build
 
 # ------------------------------------------------------------------------------
-# Stage 2: Build Backend JAR (Spring Boot 3 + Java 21)
+# Stage 2: Build Backend JAR (Spring Boot 4 + Java 21)
 # Embeds the built frontend assets into Spring Boot's static resources
 # ------------------------------------------------------------------------------
 FROM maven:3.9.6-eclipse-temurin-21-alpine AS backend-builder
@@ -65,5 +65,7 @@ ENV SQLITE_DB_PATH=/app/data/veil.db
 
 EXPOSE 10000
 
-# Memory tuning: limits heap to 350MB, fast C1 compilation for instant cold-starts
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD curl --fail --silent "http://127.0.0.1:${PORT}/api/v1/health" >/dev/null || exit 1
+
+# Memory tuning: limits heap to 350MB, fast C1 compilation for bounded runtime heap
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-Xms128m", "-Xmx350m", "-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]

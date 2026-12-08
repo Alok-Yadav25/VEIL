@@ -1,19 +1,13 @@
-import React, { useState, useId } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import clsx from 'clsx';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
+  HelpCircle,
   Search,
   ShieldAlert,
-  ShieldCheck,
-  Cpu,
-  Layers,
-  Lock,
-  Share2,
-  Award,
-  HelpCircle,
-  ExternalLink,
+  ShieldCheck
 } from 'lucide-react';
-import clsx from 'clsx';
+import React, { useState } from 'react';
 
 export interface FaqItem {
   id: string;
@@ -77,7 +71,7 @@ export const FAQ_DATA: FaqItem[] = [
           VEIL mitigates this by using a keyed pseudo-random permutation (Feistel cipher generator) derived from your passphrase to scatter payload bits pseudo-randomly across the entire carrier raster.
         </p>
         <p className="italic dark:text-slate-400 text-slate-600">
-          Truthful Disclosure: No spatial steganography is mathematically undetectable against modern high-dimensional rich-model or convolutional neural network (CNN) steganalysers when payload capacity exceeds 10–20% of the carrier capacity. Keep payload sizes small relative to image dimensions for maximum deniability.
+          Public framing and statistical artifacts may reveal embedding at any utilization. Small payloads reduce distortion but do not establish forensic undetectability.
         </p>
       </div>
     ),
@@ -90,7 +84,7 @@ export const FAQ_DATA: FaqItem[] = [
     answer: (
       <div className="space-y-2.5 text-xs leading-relaxed dark:text-slate-300 text-slate-700">
         <p>
-          VEIL implements zero-knowledge encryption. Payloads are never embedded in plaintext. The cryptographic workflow executes as follows:
+          VEIL encrypts payloads on the configured backend in standard mode, or in the browser when selected. Payloads are never embedded in plaintext. The cryptographic workflow executes as follows:
         </p>
         <ol className="list-decimal pl-5 space-y-1.5 font-mono text-[11.5px]">
           <li>
@@ -125,8 +119,8 @@ export const FAQ_DATA: FaqItem[] = [
   {
     id: 'dual-payload-deniability',
     category: 'Resilience',
-    question: 'How does Plausible Deniability (Dual-Payload Mode) work under duress?',
-    summary: 'Embed two independent payloads in the same carrier using orthogonal bit-planes and separate passphrases.',
+    question: 'How do independently encrypted primary and decoy payloads work?',
+    summary: 'Embed two independent payloads in the same carrier using even and odd RGB-channel partitions and separate passphrases.',
     answer: (
       <div className="space-y-2.5 text-xs leading-relaxed dark:text-slate-300 text-slate-700">
         <p>
@@ -138,7 +132,7 @@ export const FAQ_DATA: FaqItem[] = [
         <ul className="list-disc pl-5 space-y-1 dark:text-slate-300 text-slate-700">
           <li>Entering <strong>Passphrase A</strong> decrypts the benign decoy message.</li>
           <li>Entering <strong>Passphrase B</strong> decrypts the true confidential payload.</li>
-          <li>The hidden payload channel is mathematically indistinguishable from random LSB noise, preventing proof that a second payload exists.</li>
+          <li>Both partitions have structured framing; this does not guarantee that a second payload cannot be detected.</li>
         </ul>
       </div>
     ),
@@ -154,7 +148,7 @@ export const FAQ_DATA: FaqItem[] = [
           Using Shamir's Secret Sharing scheme over polynomial rings, VEIL breaks an encrypted secret into <code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">N</code> discrete mathematical shares, embedding each share in an independent carrier image.
         </p>
         <p>
-          Recovery requires any <code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">K</code> carriers (e.g. 3 of 5). An attacker with <code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">K - 1</code> images possesses zero information about the secret payload, providing information-theoretic security against intercepted single carriers.
+          Recovery requires any <code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">K</code> carriers (e.g. 3 of 5). An attacker with <code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">K - 1</code> images cannot reconstruct the secret. New shares hide the integrity-check salt until threshold reconstruction; legacy shares retain their original checksum behavior.
         </p>
       </div>
     ),
@@ -163,17 +157,17 @@ export const FAQ_DATA: FaqItem[] = [
     id: 'ed25519-provenance',
     category: 'Cryptography',
     question: 'What does Ed25519 Image Provenance guarantee (and what does it not)?',
-    summary: 'Proves author cryptographic signing and bit-exact pixel integrity; does not certify real-world physical capture.',
+    summary: 'Proves author cryptographic signing and exact file-byte integrity; does not certify real-world physical capture.',
     answer: (
       <div className="space-y-2.5 text-xs leading-relaxed dark:text-slate-300 text-slate-700">
         <p>
-          VEIL generates RFC 8032 Ed25519 keypairs to cryptographically sign the SHA-256 raster hash of a carrier image, appending a signed manifest.
+          VEIL generates RFC 8032 Ed25519 keypairs to cryptographically sign the SHA-256 file hash of a carrier image, producing a separate signed manifest.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <div className="p-3 rounded-lg dark:bg-emerald-500/10 bg-emerald-50 border dark:border-emerald-500/20 border-emerald-200">
             <span className="text-[11px] font-semibold dark:text-emerald-300 text-emerald-800 block">What it Proves:</span>
             <p className="text-[10.5px] dark:text-slate-300 text-slate-700 mt-1">
-              Guarantees that the specific pixel raster was signed by the holder of the Ed25519 private key, and has not had a single bit modified since signing.
+              Guarantees that the exact file bytes was signed by the holder of the Ed25519 private key, and has not had a single bit modified since signing.
             </p>
           </div>
           <div className="p-3 rounded-lg dark:bg-slate-800/60 bg-slate-100 border dark:border-slate-700 border-slate-300">
@@ -190,18 +184,18 @@ export const FAQ_DATA: FaqItem[] = [
     id: 'zero-retention-privacy',
     category: 'Privacy & Limits',
     question: 'Does VEIL store my images, passwords, or extracted messages on any server?',
-    summary: 'Strict zero-retention guarantee. VEIL runs 100% locally on loopback (127.0.0.1) or directly in-browser.',
+    summary: 'Browser mode keeps text operations local. Standard mode sends inputs to the configured backend.',
     answer: (
       <div className="space-y-2.5 text-xs leading-relaxed dark:text-slate-300 text-slate-700">
         <div className="flex items-center gap-2 text-emerald-500 dark:text-emerald-400 font-semibold">
           <ShieldCheck className="w-4 h-4" />
-          <span>Zero Server Storage & Zero Cloud Egress</span>
+          <span>Processing Location and Metadata</span>
         </div>
         <p>
-          VEIL does not operate any cloud database, telemetry collector, or remote storage. All encoding and decoding runs exclusively through your local loopback Spring Boot backend or directly in your browser using the W3C Web Cryptography API.
+          Browser-only Studio mode processes text without uploading the carrier or password. Standard mode uses the configured Spring Boot server, which must be trusted; on remote hosting it receives your inputs.
         </p>
         <p>
-          The optional local SQLite database (<code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">veil.db</code>) records only metadata timestamps and dimensions. Plaintext payloads and passphrases are strictly zeroized in memory immediately following operation completion.
+          The optional local SQLite database (<code className="px-1 py-0.5 rounded dark:bg-slate-800 bg-slate-200 font-mono text-[11px]">veil.db</code>) stores filenames, timestamps, dimensions, sizes and status for the browser session. It has no payload or password columns. Runtime memory and multipart temporary storage are separate considerations.
         </p>
       </div>
     ),
@@ -210,11 +204,11 @@ export const FAQ_DATA: FaqItem[] = [
     id: 'lost-password-recovery',
     category: 'Privacy & Limits',
     question: 'Can VEIL recover my secret payload if I forget my password?',
-    summary: 'Mathematically impossible. There are no backdoors, escrow keys, or reset mechanisms.',
+    summary: 'There is no password reset or key escrow; recovery depends on the original password.',
     answer: (
       <div className="space-y-2.5 text-xs leading-relaxed dark:text-slate-300 text-slate-700">
         <p>
-          No. Because VEIL uses zero-knowledge authenticated AES-256-GCM encryption with Argon2id memory-hard key derivation, recovering a payload without the exact passphrase is mathematically infeasible.
+          VEIL has no password reset or escrow key. A strong lost passphrase prevents practical recovery, while weak passphrases remain vulnerable to guessing.
         </p>
         <p>
           There is no backdoor, no administrative master key, and no password recovery option. If you lose your passphrase, the encrypted bytes remain indistinguishable from pseudo-random noise forever. Always store your passphrases in a trusted password manager.

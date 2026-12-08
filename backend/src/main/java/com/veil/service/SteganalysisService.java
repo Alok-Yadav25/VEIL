@@ -10,10 +10,10 @@ import java.util.Map;
 
 /**
  * Statistical steganalysis service providing Westfeld Pairs of Values (PoV) Chi-Square test
- * and Sample Pair Analysis (SPA) to assess LSB steganographic anomalies.
+ * (experimental, not a calibrated classifier) to assess LSB steganographic anomalies.
  *
  * <p><strong>CRITICAL SCIENTIFIC LIMITATION:</strong>
- * A low anomaly score or high p-value does NOT prove an image is clean. Keyed pseudo-random
+ * Neither an anomaly score nor a p-value proves whether an image contains hidden data. Keyed pseudo-random
  * embedding scatters bits across the entire raster at low density, evading first-order PoV Chi-Square
  * tests. Conversely, heavily quantized, indexed, or synthetic images can trigger false positives.</p>
  */
@@ -102,7 +102,7 @@ public class SteganalysisService {
                 || (redAnalysis.anomalyDetected() && greenAnalysis.anomalyDetected());
 
         String confidence;
-        if (combinedAnalysis.pValue() < 0.001 && combinedAnalysis.estimatedModificationRate() > 0.3) {
+        if (combinedAnalysis.pValue() > 0.999 && combinedAnalysis.estimatedModificationRate() > 0.3) {
             confidence = "HIGH";
         } else if (overallAnomaly) {
             confidence = "MEDIUM";
@@ -171,9 +171,9 @@ public class SteganalysisService {
         // In natural images, asymmetryRatio is typically 0.05 - 0.25; in 100% LSB stego, it approaches ~1/sqrt(N)
         double estimatedRate = Math.max(0.0, Math.min(1.0, 1.0 - (asymmetryRatio / 0.15)));
 
-        // Anomaly flagged when p-value is extremely small (< 0.01) AND chi-square is unusually low relative to df
+        // Anomaly flagged when upper-tail p-value is high (> 0.95) AND chi-square is unusually low relative to df
         // Note: For PoV, stego equalizes pairs, driving chi-square LOWER than natural expectation.
-        boolean anomaly = (pValue < 0.05 && chiSquare < degreesOfFreedom * 0.7);
+        boolean anomaly = (pValue > 0.95 && chiSquare < degreesOfFreedom * 0.7);
 
         return new ChannelAnalysis(chiSquare, degreesOfFreedom, pValue, estimatedRate, anomaly);
     }

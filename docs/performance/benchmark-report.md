@@ -1,3 +1,5 @@
+> Historical snapshot retained for context. Earlier implementation directives, deployment claims and measurements may be outdated. See the current [README](../../README.md) and source configuration.
+
 # VEIL Steganography Platform — Performance & Quality Benchmark Report
 
 **Benchmark Engine:** `com.veil.benchmark.SteganographyBenchmarkRunner`  

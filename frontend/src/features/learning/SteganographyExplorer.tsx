@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { BookOpen, HelpCircle, Layers, SlidersHorizontal, Info } from 'lucide-react';
-import { Card } from '../../components/shared/Card';
-import { FaqSection } from '../../components/landing/FaqSection';
 import clsx from 'clsx';
+import { HelpCircle, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import { FaqSection } from '../../components/landing/FaqSection';
+import { Card } from '../../components/shared/Card';
 
 export const SteganographyExplorer: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'faq' | 'lab'>('faq');

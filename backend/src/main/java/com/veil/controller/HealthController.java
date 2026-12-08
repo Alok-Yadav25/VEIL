@@ -28,7 +28,7 @@ public class HealthController {
                         "javaVersion", System.getProperty("java.version"),
                         "osName", System.getProperty("os.name"),
                         "database", "SQLite 3",
-                        "cryptography", "AES-256-GCM / PBKDF2-HMAC-SHA-256"
+                        "cryptography", "AES-256-GCM / Argon2id (default), PBKDF2 (optional)"
                 )
         );
         return ResponseEntity.ok(response);

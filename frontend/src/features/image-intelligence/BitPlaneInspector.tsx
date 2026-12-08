@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Layers, ZoomIn, ZoomOut, RotateCcw, Eye, ShieldAlert, Sparkles, Sliders, Info } from 'lucide-react';
-import { ImageDropzone } from '../../components/upload/ImageDropzone';
-import { Button } from '../../components/shared/Button';
+import { Info, Layers, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Card } from '../../components/shared/Card';
+import { ImageDropzone } from '../../components/upload/ImageDropzone';
 
 type Channel = 'ALL' | 'RED' | 'GREEN' | 'BLUE';
 type Palette = 'MONO' | 'CYAN' | 'VIOLET';

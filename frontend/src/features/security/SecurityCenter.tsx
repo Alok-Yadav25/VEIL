@@ -1,21 +1,13 @@
-import React, { useEffect, useState } from 'react';
 import {
-  ShieldCheck,
   CheckCircle2,
   Lock,
-  Cpu,
-  Key,
-  Layers,
-  Activity,
-  ArrowRight,
-  SlidersHorizontal,
-  Info,
+  ShieldCheck
 } from 'lucide-react';
-import { BentoCard } from '../../components/ui/BentoCard';
-import { PillBadge } from '../../components/ui/PillBadge';
+import React, { useEffect, useState } from 'react';
 import { CryptoSpecGrid } from '../../components/security/CryptoSpecGrid';
-import { SteganalysisInspector } from '../../components/security/SteganalysisInspector';
 import { PreservationNotice } from '../../components/security/PreservationNotice';
+import { SteganalysisInspector } from '../../components/security/SteganalysisInspector';
+import { BentoCard } from '../../components/ui/BentoCard';
 import { api } from '../../services/api';
 import { SecurityInfoResponse } from '../../types';
 
@@ -45,7 +37,7 @@ export const SecurityCenter: React.FC = () => {
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             <span className="text-[11px] font-mono text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full bg-emerald-500/10">
-              AUDIT VERIFIED
+              IMPLEMENTATION DETAILS
             </span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-medium tracking-tight text-[#F4F5F7]">
@@ -61,6 +53,7 @@ export const SecurityCenter: React.FC = () => {
         </div>
       </div>
 
+      <p className="text-xs text-slate-400">{securityInfo ? `Backend default: ${securityInfo.keyDerivation}. Standard mode processes data on this server.` : 'Backend specifications unavailable. Browser text processing is independent of the server.'}</p>
       {/* =========================================================================
           1. WIDE TECHNICAL PANEL: END-TO-END CRYPTOGRAPHIC PIPELINE FLOW
          ========================================================================= */}
@@ -68,9 +61,9 @@ export const SecurityCenter: React.FC = () => {
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#A1A7B5] flex items-center gap-2">
             <Lock className="w-3.5 h-3.5 text-[#A78BFA]" />
-            <span>End-to-End Cryptographic Execution Pipeline</span>
+            <span>Backend Cryptographic Execution Pipeline</span>
           </h2>
-          <span className="text-xs font-mono text-[#67E8F9]">Zero-Trace Wire Framing</span>
+          <span className="text-xs font-mono text-[#67E8F9]">Authenticated Wire Framing</span>
         </div>
 
         {/* Responsive Step-by-Step Flow Visualization */}
@@ -98,7 +91,7 @@ export const SecurityCenter: React.FC = () => {
             <span className="text-[10px] font-mono text-[#34D399]">STEP 03</span>
             <h3 className="text-xs font-semibold text-white">AES-256-GCM AEAD</h3>
             <p className="text-[11px] text-[#A1A7B5] leading-relaxed">
-              96-bit CSPRNG IV, 128-bit authentication tag protecting the 43-byte bootstrap envelope.
+              96-bit CSPRNG IV, 128-bit authentication tag protecting the 44-byte bootstrap envelope.
             </p>
           </div>
 
@@ -171,7 +164,7 @@ export const SecurityCenter: React.FC = () => {
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Tamper Authentication:</strong> AAD framing verifies the 43-byte bootstrap header; any bit perturbation immediately fails decryption.
+                  <strong>Tamper Authentication:</strong> AAD framing verifies the 44-byte bootstrap header; any bit perturbation immediately fails decryption.
                 </span>
               </div>
             </div>

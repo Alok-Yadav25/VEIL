@@ -15,9 +15,6 @@ import java.util.concurrent.Semaphore;
 @Service
 public class ImageProcessingService {
 
-    private static final int LARGE_RASTER_THRESHOLD_PIXELS = 4_000_000; // ~4 Megapixels
-    private final Semaphore largeRasterThrottle = new Semaphore(2, true);
-
     private final ImageValidator imageValidator;
     private final CapacityCalculator capacityCalculator;
 
@@ -26,31 +23,24 @@ public class ImageProcessingService {
         this.capacityCalculator = capacityCalculator;
     }
 
-    public void acquireRasterSlot(int width, int height) {
-        if ((long) width * height >= LARGE_RASTER_THRESHOLD_PIXELS) {
-            try {
-                largeRasterThrottle.acquire();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new com.veil.exception.SteganographyException("Interrupted while waiting for memory raster slot", "INTERRUPTED", e);
-            }
-        }
-    }
-
-    public void releaseRasterSlot(int width, int height) {
-        if ((long) width * height >= LARGE_RASTER_THRESHOLD_PIXELS) {
-            largeRasterThrottle.release();
-        }
-    }
-
     public BufferedImage readSupportedImage(byte[] imageBytes, String filename) {
         imageValidator.validateImageBytes(imageBytes);
 
         BufferedImage image;
-        try (ByteArrayInputStream bais = new ByteArrayInputStream(imageBytes)) {
-            image = ImageIO.read(bais);
+        // Read metadata and enforce dimensions BEFORE allocating a decoded raster.
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(imageBytes))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new InvalidCarrierException("No PNG/BMP image reader available");
+            var reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                imageValidator.validateDimensions(reader.getWidth(0), reader.getHeight(0));
+                image = reader.read(0);
+            } finally {
+                reader.dispose();
+            }
         } catch (IOException e) {
-            throw new InvalidCarrierException("Failed to read image stream: " + e.getMessage(), e);
+            throw new InvalidCarrierException("Failed to read image stream", e);
         }
 
         if (image == null) {
@@ -70,11 +60,11 @@ public class ImageProcessingService {
         }
 
         BufferedImage normalized = new BufferedImage(source.getWidth(), source.getHeight(), targetType);
-        Graphics2D g = normalized.createGraphics();
-        try {
-            g.drawImage(source, 0, 0, null);
-        } finally {
-            g.dispose();
+        // Row copies preserve RGB values even when alpha is zero.
+        int[] row = new int[source.getWidth()];
+        for (int y = 0; y < source.getHeight(); y++) {
+            source.getRGB(0, y, source.getWidth(), 1, row, 0, source.getWidth());
+            normalized.setRGB(0, y, source.getWidth(), 1, row, 0, source.getWidth());
         }
         return normalized;
     }
@@ -103,7 +93,7 @@ public class ImageProcessingService {
         long rawCapacity = capacityCalculator.calculateRawCapacityBytes(width, height);
         long usableCapacity = capacityCalculator.calculateUsableCapacityBytes(width, height, null);
 
-        String format = filename != null && filename.toLowerCase().endsWith(".bmp") ? "BMP" : "PNG";
+        String format = imageBytes[0] == 0x42 && imageBytes[1] == 0x4d ? "BMP" : "PNG";
 
         return new ImageInspectionReport(
                 filename,
@@ -115,7 +105,7 @@ public class ImageProcessingService {
                 hasAlpha ? "ARGB" : "RGB",
                 hasAlpha,
                 colorDepthBits,
-                "Sequential RGB LSB (Least Significant Bit)",
+                "Keyed-scatter RGB LSB (default), sequential LSB, experimental DCT",
                 rawCapacity,
                 usableCapacity,
                 "Lossless format required. Transformations like JPEG compression, resizing, or cropping will destroy embedded LSB payloads."

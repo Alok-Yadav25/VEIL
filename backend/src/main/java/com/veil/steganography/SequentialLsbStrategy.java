@@ -65,12 +65,7 @@ public class SequentialLsbStrategy implements EmbeddingStrategy {
 
         int imageType = carrier.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
         BufferedImage encoded = new BufferedImage(width, height, imageType);
-        Graphics2D g2d = encoded.createGraphics();
-        try {
-            g2d.drawImage(carrier, 0, 0, null);
-        } finally {
-            g2d.dispose();
-        }
+        encoded.getRaster().setRect(carrier.getRaster());
 
         long totalBitsToEmbed = ((long) payloadBytes.length) * StegoConstants.BITS_PER_BYTE;
         long bitCounter = 0;

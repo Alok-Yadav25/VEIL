@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronsLeftRight, Eye } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DiffMetrics } from '../../types';
 
 interface StudioSplitSliderProps {
@@ -16,7 +16,6 @@ export const StudioSplitSlider: React.FC<StudioSplitSliderProps> = ({
   encodedSrc,
   diffMetrics,
   psnrDb,
-  mse,
   className = '',
 }) => {
   const [sliderPos, setSliderPos] = useState(50);

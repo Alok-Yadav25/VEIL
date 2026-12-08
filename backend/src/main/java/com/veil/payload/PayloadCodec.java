@@ -73,7 +73,7 @@ public class PayloadCodec {
         }
 
         int contentLength = buffer.getInt();
-        if (contentLength < 0 || buffer.remaining() < contentLength) {
+        if (contentLength < 0 || buffer.remaining() != contentLength) {
             throw new PayloadCorruptedException("Plaintext payload content length mismatch or invalid: " + contentLength);
         }
         byte[] content = new byte[contentLength];
@@ -183,6 +183,8 @@ public class PayloadCodec {
             fecMode = buffer.get();
         }
 
+        if (strategyCode < 1 || strategyCode > 3) throw new PayloadCorruptedException("Unsupported strategy", "UNSUPPORTED_STRATEGY");
+        com.veil.fec.FecMode.fromCode(fecMode);
         byte typeCode = buffer.get();
         PayloadType type;
         try {
@@ -193,16 +195,18 @@ public class PayloadCodec {
 
         byte kdfId = buffer.get();
         byte cipherId = buffer.get();
+        if ((kdfId != 1 && kdfId != 2) || cipherId != 1)
+            throw new PayloadCorruptedException("Unsupported cryptographic identifiers", "UNSUPPORTED_CRYPTO");
 
         int saltLength = buffer.get() & 0xFF;
-        if (saltLength <= 0 || buffer.remaining() < saltLength + 1) {
+        if (saltLength != 16 || buffer.remaining() < saltLength + 1) {
             throw new PayloadCorruptedException("Invalid salt length in header: " + saltLength, "INVALID_SALT_LENGTH");
         }
         byte[] salt = new byte[saltLength];
         buffer.get(salt);
 
         int nonceLength = buffer.get() & 0xFF;
-        if (nonceLength <= 0 || buffer.remaining() < nonceLength + 4) {
+        if (nonceLength != 12 || buffer.remaining() < nonceLength + 4) {
             throw new PayloadCorruptedException("Invalid nonce length in header: " + nonceLength, "INVALID_NONCE_LENGTH");
         }
         byte[] nonce = new byte[nonceLength];
@@ -225,7 +229,7 @@ public class PayloadCodec {
             throw new PayloadCorruptedException("Envelope data cannot be null", "EMPTY_PAYLOAD");
         }
         HeaderInfo header = parseHeader(fullData);
-        int expectedTotal = header.totalHeaderSize() + header.ciphertextLength();
+        long expectedTotal = (long) header.totalHeaderSize() + header.ciphertextLength();
         if (fullData.length < expectedTotal) {
             throw new PayloadCorruptedException(
                     String.format("Payload is truncated. Expected %d bytes, but only %d bytes available.", expectedTotal, fullData.length),

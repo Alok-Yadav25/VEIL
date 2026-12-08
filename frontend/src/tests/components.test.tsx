@@ -1,10 +1,9 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { PasswordField } from '../components/forms/PasswordField';
+import { CapacityRing } from '../components/image/CapacityRing';
 import { Button } from '../components/shared/Button';
 import { Card } from '../components/shared/Card';
-import { CapacityRing } from '../components/image/CapacityRing';
-import { PasswordField } from '../components/forms/PasswordField';
 
 describe('Button component', () => {
   it('renders children correctly', () => {

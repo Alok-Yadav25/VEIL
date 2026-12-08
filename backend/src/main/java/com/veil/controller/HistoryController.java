@@ -31,6 +31,8 @@ public class HistoryController {
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset
     ) {
+        limit = Math.max(1, Math.min(limit, 100));
+        offset = Math.max(0, offset);
         List<OperationRecord> records = historyService.getHistory(type, status, search, limit, offset);
         long total = historyService.getTotalCount(type, status, search);
         return ResponseEntity.ok(new HistoryListResponse(records, total, limit, offset));

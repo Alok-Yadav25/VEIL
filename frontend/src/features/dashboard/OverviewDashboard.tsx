@@ -1,39 +1,20 @@
-import React, { useState, useEffect } from 'react';
 import {
-  ArrowRight,
-  Shield,
-  SlidersHorizontal,
   Activity,
+  ArrowRight,
   History,
   Lock,
-  Layers,
-  Award,
-  Share2,
+  Shield,
+  SlidersHorizontal
 } from 'lucide-react';
-import { HeroSection } from '../../components/landing/HeroSection';
+import React from 'react';
 import { FaqSection } from '../../components/landing/FaqSection';
-import { api } from '../../services/api';
-import { OperationRecord } from '../../types';
+import { HeroSection } from '../../components/landing/HeroSection';
 
 interface OverviewDashboardProps {
   onNavigate: (viewId: string) => void;
 }
 
 export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate }) => {
-  const [recentHistory, setRecentHistory] = useState<OperationRecord[]>([]);
-
-  useEffect(() => {
-    const fetchRecent = async () => {
-      try {
-        const res = await api.getHistory({ limit: 3 });
-        setRecentHistory(res.items);
-      } catch (e) {
-        // Backend offline fallback
-      }
-    };
-    fetchRecent();
-  }, []);
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-16">
       
@@ -138,7 +119,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate
                 Operation History
               </h3>
               <p className="text-xs dark:text-[#A1A7B5] text-slate-600 leading-relaxed">
-                SQLite-backed audit trail of local operations. Plaintext payloads and passphrases are never persisted.
+                SQLite-backed audit trail of local operations. History stores metadata, scoped to the current browser session.
               </p>
             </div>
             <div className="pt-4 mt-4 border-t dark:border-white/[0.06] border-slate-100 flex items-center justify-between text-xs font-mono dark:text-[#A1A7B5] text-slate-600">
@@ -162,12 +143,12 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ onNavigate
             <div>
               <h4 className="text-sm font-semibold dark:text-white text-slate-900">Guaranteed Local Processing</h4>
               <p className="text-xs dark:text-[#A1A7B5] text-slate-600 font-mono">
-                No third-party trackers, no remote analytics, no cloud payload uploads.
+                No bundled analytics. Standard mode sends data to the configured backend; browser mode keeps text processing local.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">AUDIT READY</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">SESSION HISTORY</span>
           </div>
         </div>
       </section>

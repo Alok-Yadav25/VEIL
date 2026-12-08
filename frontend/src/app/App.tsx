@@ -1,63 +1,37 @@
-import React, { useState, useEffect } from 'react';
-import { ThemeProvider } from './providers/ThemeProvider';
-import { ToastProvider } from '../components/feedback/Toast';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ErrorBoundary } from '../components/feedback/ErrorBoundary';
+import { ToastProvider } from '../components/feedback/Toast';
 import { AppShell } from '../components/layout/AppShell';
 import { CommandPalette } from '../components/navigation/CommandPalette';
+import { ThemeProvider } from './providers/ThemeProvider';
+import { parseRoute } from './routes';
 
-import { StudioWorkspace, StudioStage, StudioMode } from '../features/studio/StudioWorkspace';
-import { OverviewDashboard } from '../features/dashboard/OverviewDashboard';
-import { CompareImagesView } from '../features/image-intelligence/CompareImagesView';
-import { CapacityAnalyzer } from '../features/image-intelligence/CapacityAnalyzer';
-import { ImageInspector } from '../features/image-intelligence/ImageInspector';
-import { SecurityCenter } from '../features/security/SecurityCenter';
-import { OperationHistoryView } from '../features/history/OperationHistoryView';
-import { SteganographyExplorer } from '../features/learning/SteganographyExplorer';
-import { SettingsView } from '../features/settings/SettingsView';
-import { BitPlaneInspector } from '../features/image-intelligence/BitPlaneInspector';
-import { MultiCarrierWorkspace } from '../features/sharding/MultiCarrierWorkspace';
-import { ProvenanceWorkspace } from '../features/provenance/ProvenanceWorkspace';
-import { EncodeResponse } from '../types';
+import type { StudioMode } from '../features/studio/StudioWorkspace';
+const StudioWorkspace = lazy(() => import('../features/studio/StudioWorkspace').then(module => ({default:module.StudioWorkspace})));
+const OverviewDashboard = lazy(() => import('../features/dashboard/OverviewDashboard').then(module => ({ default: module.OverviewDashboard })));
+const CompareImagesView = lazy(() => import('../features/image-intelligence/CompareImagesView').then(module => ({ default: module.CompareImagesView })));
+const CapacityAnalyzer = lazy(() => import('../features/image-intelligence/CapacityAnalyzer').then(module => ({ default: module.CapacityAnalyzer })));
+const ImageInspector = lazy(() => import('../features/image-intelligence/ImageInspector').then(module => ({ default: module.ImageInspector })));
+const SecurityCenter = lazy(() => import('../features/security/SecurityCenter').then(module => ({ default: module.SecurityCenter })));
+const OperationHistoryView = lazy(() => import('../features/history/OperationHistoryView').then(module => ({ default: module.OperationHistoryView })));
+const SteganographyExplorer = lazy(() => import('../features/learning/SteganographyExplorer').then(module => ({ default: module.SteganographyExplorer })));
+const SettingsView = lazy(() => import('../features/settings/SettingsView').then(module => ({ default: module.SettingsView })));
+const BitPlaneInspector = lazy(() => import('../features/image-intelligence/BitPlaneInspector').then(module => ({ default: module.BitPlaneInspector })));
+const MultiCarrierWorkspace = lazy(() => import('../features/sharding/MultiCarrierWorkspace').then(module => ({ default: module.MultiCarrierWorkspace })));
+const ProvenanceWorkspace = lazy(() => import('../features/provenance/ProvenanceWorkspace').then(module => ({ default: module.ProvenanceWorkspace })));
 
-const getInitialView = (): string => {
-  if (typeof window === 'undefined') return 'overview';
-  const path = window.location.pathname.replace(/^\/+/, '').toLowerCase();
-  if (!path || path === 'overview') return 'overview';
-  const validViews = [
-    'studio',
-    'compare',
-    'security',
-    'history',
-    'faq',
-    'learn',
-    'analyzer',
-    'inspector',
-    'bitplane',
-    'sharding',
-    'provenance',
-    'settings',
-  ];
-  if (validViews.includes(path)) {
-    return path;
-  }
-  return 'overview';
-};
 
 export const AppContent: React.FC = () => {
-  const [currentView, setCurrentView] = useState<string>(getInitialView);
-  const [studioMode, setStudioMode] = useState<StudioMode>('hide');
-  const [studioStage, setStudioStage] = useState<StudioStage>(2);
+  const [currentView, setCurrentView] = useState(() => parseRoute(window.location.pathname).view);
+  const [studioMode, setStudioMode] = useState<StudioMode>(() => parseRoute(window.location.pathname).mode);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
-
-  // Cross-workspace transfer state (from Studio to Compare)
-  const [transferOriginalFile, setTransferOriginalFile] = useState<File | null>(null);
-  const [transferEncodedSrc, setTransferEncodedSrc] = useState<string | null>(null);
 
   // Sync browser popstate (back/forward)
   useEffect(() => {
     const handlePopState = () => {
-      const path = window.location.pathname.replace(/^\/+/, '').toLowerCase();
-      setCurrentView(path || 'overview');
+      const route = parseRoute(window.location.pathname);
+      setCurrentView(route.view);
+      setStudioMode(route.mode);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -87,7 +61,7 @@ export const AppContent: React.FC = () => {
     setCurrentView(targetView);
 
     if (typeof window !== 'undefined') {
-      const targetPath = targetView === 'overview' ? '/' : `/${targetView}`;
+      const targetPath = viewId === 'extract' ? '/extract' : targetView === 'overview' ? '/' : `/${targetView}`;
       if (window.location.pathname !== targetPath) {
         window.history.pushState(null, '', targetPath);
       }
@@ -102,20 +76,13 @@ export const AppContent: React.FC = () => {
           <StudioWorkspace
             key={`studio-${studioMode}`}
             initialMode={studioMode}
-            onStageChange={setStudioStage}
             onModeChange={setStudioMode}
-            onNavigateToView={setCurrentView}
           />
         );
       case 'overview':
         return <OverviewDashboard onNavigate={handleNavigate} />;
       case 'compare':
-        return (
-          <CompareImagesView
-            initialOriginalFile={transferOriginalFile}
-            initialEncodedSrc={transferEncodedSrc}
-          />
-        );
+        return <CompareImagesView />;
       case 'analyzer':
         return <CapacityAnalyzer />;
       case 'inspector':
@@ -140,9 +107,7 @@ export const AppContent: React.FC = () => {
           <StudioWorkspace
             key={`studio-${studioMode}`}
             initialMode={studioMode}
-            onStageChange={setStudioStage}
             onModeChange={setStudioMode}
-            onNavigateToView={setCurrentView}
           />
         );
     }
@@ -153,14 +118,16 @@ export const AppContent: React.FC = () => {
       currentView={currentView}
       onNavigate={handleNavigate}
       onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-      studioStage={studioStage}
       studioMode={studioMode}
       onStudioModeChange={(newMode) => {
         setStudioMode(newMode);
-        if (currentView !== 'studio') setCurrentView('studio');
+        setCurrentView('studio');
+        window.history.replaceState(null, '', newMode === 'extract' ? '/extract' : '/studio');
       }}
     >
-      {renderActiveView()}
+      <Suspense fallback={<div role="status" className="p-8 text-slate-400">Loading workspace...</div>}>
+        {renderActiveView()}
+      </Suspense>
 
       <CommandPalette
         isOpen={isCommandPaletteOpen}

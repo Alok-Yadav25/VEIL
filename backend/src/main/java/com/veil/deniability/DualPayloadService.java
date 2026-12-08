@@ -38,7 +38,7 @@ import java.util.Arrays;
 import javax.imageio.ImageIO;
 
 /**
- * Plausible Deniability Dual-Payload Service.
+ * Independent Primary/Decoy Dual-Payload Service.
  *
  * <p>Embeds two independent, isolated payloads into orthogonal, non-overlapping channel partitions
  * of the carrier raster:</p>
@@ -47,7 +47,7 @@ import javax.imageio.ImageIO;
  *   <li><b>Partition B (Decoy Payload):</b> Interleaved on odd channel indices (2k+1), keyed by Decoy Passphrase.</li>
  * </ul>
  *
- * <p><b>Threat Model Disclosure:</b> Dual-payload plausible deniability prevents an adversary from proving
+ * <p><b>Threat Model Disclosure:</b> Dual-payload plausible deniability does not prevent an adversary from inferring
  * that a second payload exists when provided with the decoy passphrase. However, it does not hide the fact
  * that the carrier has been steganographically modified from statistical steganalysis (e.g., Chi-Square or SPA).</p>
  */
@@ -118,6 +118,9 @@ public class DualPayloadService {
         if (decoyMessage == null || decoyMessage.isEmpty()) {
             throw new SteganographyException("Decoy message cannot be empty", "EMPTY_DECOY_MESSAGE");
         }
+        if (primaryMessage.getBytes(StandardCharsets.UTF_8).length > properties.getSteganography().getMaxPayloadSizeBytes()
+                || decoyMessage.getBytes(StandardCharsets.UTF_8).length > properties.getSteganography().getMaxPayloadSizeBytes())
+            throw new SteganographyException("Payload exceeds configured size limit", "PAYLOAD_TOO_LARGE");
         if (Arrays.equals(primaryPassword, decoyPassword)) {
             throw new SteganographyException("Primary password and decoy password must be strictly different", "IDENTICAL_PASSWORDS");
         }
@@ -146,12 +149,7 @@ public class DualPayloadService {
         // 3. Create working image copy
         int imageType = carrierImage.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
         BufferedImage encoded = new BufferedImage(width, height, imageType);
-        Graphics2D g2d = encoded.createGraphics();
-        try {
-            g2d.drawImage(carrierImage, 0, 0, null);
-        } finally {
-            g2d.dispose();
-        }
+        encoded.getRaster().setRect(carrierImage.getRaster());
 
         // 4. Embed Primary into Partition A (Even physical channel indices: 2 * idx)
         embedIntoPartition(encoded, width, primaryPart.serializedEnvelope, 0, (int) partitionBits, primaryPart.embeddingKey);
@@ -193,7 +191,7 @@ public class DualPayloadService {
                 3
         );
 
-        String disclosure = "HONEST THREAT MODEL: Dual-payload provides plausible deniability against forced key disclosure. " +
+        String disclosure = "HONEST THREAT MODEL: Dual-payload provides independent password-controlled disclosure, not forensic deniability. " +
                 "The decoy passphrase successfully decrypts an authentic decoy payload without leaking the primary payload. " +
                 "However, statistical steganalysis can still detect high-entropy bit modifications.";
 

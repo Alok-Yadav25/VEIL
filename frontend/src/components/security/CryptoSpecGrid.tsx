@@ -1,8 +1,8 @@
+import clsx from 'clsx';
+import { Cpu, Key, Layers, Lock, ShieldCheck } from 'lucide-react';
 import React from 'react';
 import { BentoCard } from '../ui/BentoCard';
 import { PillBadge } from '../ui/PillBadge';
-import { Lock, Cpu, Key, Layers, ShieldCheck } from 'lucide-react';
-import clsx from 'clsx';
 
 export const CryptoSpecGrid: React.FC<{ className?: string }> = ({ className }) => {
   const specs = [
@@ -23,7 +23,7 @@ export const CryptoSpecGrid: React.FC<{ className?: string }> = ({ className }) 
       badge: 'RFC 9106',
       badgeVariant: 'cyan' as const,
       description:
-        'Neutralizes GPU/ASIC brute-force clusters by requiring 19 MiB working RAM per derivation. Resistant to both side-channel and TMTO attacks.',
+        'Uses 19 MiB working RAM per derivation to slow password guessing. A strong passphrase is still required.',
       telemetry: ['Memory: 19,456 KiB', 'Iterations: 2 passes', 'Ceiling: 64 MiB max'],
     },
     {
@@ -40,11 +40,11 @@ export const CryptoSpecGrid: React.FC<{ className?: string }> = ({ className }) 
       icon: <ShieldCheck className="w-4 h-4 text-amber-400" />,
       title: 'Authenticated Framing',
       standard: 'AAD Bound Header',
-      badge: 'Version 2 Protocol',
+      badge: 'Version 3 Protocol',
       badgeVariant: 'amber' as const,
       description:
-        'The 43-byte bootstrap header (magic, version, strategy, salt, nonce, ciphertext length) is cryptographically bound into AES-GCM as Associated Authenticated Data.',
-      telemetry: ['Bootstrap: 43 bytes (344 bits)', 'Tamper Resistance: Immediate abort', 'Backward: v1 PBKDF2'],
+        'The 44-byte bootstrap header (magic, version, strategy, salt, nonce, ciphertext length) is cryptographically bound into AES-GCM as Associated Authenticated Data.',
+      telemetry: ['Bootstrap: 44 bytes (352 bits)', 'Tamper Resistance: Immediate abort', 'Backward: v1 PBKDF2'],
     },
     {
       icon: <Layers className="w-4 h-4 text-blue-400" />,
@@ -53,7 +53,7 @@ export const CryptoSpecGrid: React.FC<{ className?: string }> = ({ className }) 
       badge: 'O(1) Memory Engine',
       badgeVariant: 'neutral' as const,
       description:
-        'A deterministic 6-round balanced Feistel network maps logical indices into physical carrier channels with zero memory allocations or collision probability.',
+        'A deterministic 6-round balanced Feistel network maps logical indices into physical carrier channels without storing a full coordinate array.',
       telemetry: ['Rounds: 6 Feistel', 'Domain: Up to 50M+ channels', 'Memory: O(1) registers'],
     },
   ];

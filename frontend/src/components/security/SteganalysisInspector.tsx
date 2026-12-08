@@ -1,10 +1,10 @@
+import clsx from 'clsx';
+import { Activity, AlertCircle, CheckCircle2, Loader2, ShieldAlert, UploadCloud } from 'lucide-react';
 import React, { useState } from 'react';
 import { api } from '../../services/api';
 import { SteganalysisResponse } from '../../types';
 import { BentoCard } from '../ui/BentoCard';
 import { PillBadge } from '../ui/PillBadge';
-import { Activity, UploadCloud, AlertCircle, ShieldAlert, CheckCircle2, Loader2 } from 'lucide-react';
-import clsx from 'clsx';
 
 export const SteganalysisInspector: React.FC<{ className?: string }> = ({ className }) => {
   const [analyzing, setAnalyzing] = useState(false);
@@ -31,6 +31,7 @@ export const SteganalysisInspector: React.FC<{ className?: string }> = ({ classN
 
   return (
     <BentoCard className={clsx('space-y-4', className)}>
+      {selectedFileName && <p className="text-xs text-slate-400">Selected: {selectedFileName}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2330]">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">

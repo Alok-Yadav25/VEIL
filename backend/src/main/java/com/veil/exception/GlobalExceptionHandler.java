@@ -101,8 +101,23 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(error);
     }
 
+    @ExceptionHandler({IllegalArgumentException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class})
+    public ResponseEntity<ErrorResponse> handleInvalidRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(new ErrorResponse(400, "INVALID_REQUEST",
+                "Invalid or missing request parameters.", Instant.now().toString(), null));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse requestError) {
+            int status = requestError.getStatusCode().value();
+            return ResponseEntity.status(status).body(new ErrorResponse(status, "HTTP_" + status,
+                    "The request path, method or content type is not supported.",
+                    Instant.now().toString(), null));
+        }
         log.error("Unhandled server exception encountered", ex);
         ErrorResponse error = new ErrorResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),

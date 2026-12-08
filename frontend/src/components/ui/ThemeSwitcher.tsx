@@ -1,8 +1,8 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Sun, Moon } from 'lucide-react';
-import { useTheme } from '../../app/providers/ThemeProvider';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
+import { Moon, Sun } from 'lucide-react';
+import React from 'react';
+import { useTheme } from '../../app/providers/ThemeProvider';
 
 export interface ThemeSwitcherProps {
   variant?: 'compact' | 'default';
@@ -15,7 +15,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
   showLabels = false,
   className = '',
 }) => {
-  const { theme, toggleTheme, setTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
 
   const isCompact = variant === 'compact';

@@ -65,16 +65,17 @@ public class OperationHistoryRepository {
     public void save(OperationRecord record) {
         String sql = """
             INSERT INTO operation_history (
-                id, operation_type, payload_type, input_filename, output_filename,
+                id, owner_id, operation_type, payload_type, input_filename, output_filename,
                 created_at, completed_at, status, input_image_width, input_image_height,
                 payload_size_bytes, encrypted_payload_size_bytes, estimated_capacity_bytes,
                 format_version, failure_category
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
         jdbcTemplate.update(
                 sql,
                 record.getId(),
+                HistoryScope.owner(),
                 record.getOperationType() != null ? record.getOperationType().name() : null,
                 record.getPayloadType() != null ? record.getPayloadType().name() : null,
                 record.getInputFilename(),
@@ -93,14 +94,15 @@ public class OperationHistoryRepository {
     }
 
     public Optional<OperationRecord> findById(String id) {
-        String sql = "SELECT * FROM operation_history WHERE id = ?";
-        List<OperationRecord> results = jdbcTemplate.query(sql, ROW_MAPPER, id);
+        String sql = "SELECT * FROM operation_history WHERE id = ? AND owner_id = ?";
+        List<OperationRecord> results = jdbcTemplate.query(sql, ROW_MAPPER, id, HistoryScope.owner());
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
 
     public List<OperationRecord> findAll(String typeFilter, String statusFilter, String search, int limit, int offset) {
-        StringBuilder sql = new StringBuilder("SELECT * FROM operation_history WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder("SELECT * FROM operation_history WHERE owner_id = ? ");
         List<Object> params = new ArrayList<>();
+        params.add(HistoryScope.owner());
 
         if (typeFilter != null && !typeFilter.isBlank() && !"ALL".equalsIgnoreCase(typeFilter)) {
             sql.append("AND operation_type = ? ");
@@ -121,15 +123,16 @@ public class OperationHistoryRepository {
         }
 
         sql.append("ORDER BY created_at DESC LIMIT ? OFFSET ?");
-        params.add(Math.min(limit, 100));
+        params.add(Math.max(1, Math.min(limit, 100)));
         params.add(Math.max(offset, 0));
 
         return jdbcTemplate.query(sql.toString(), ROW_MAPPER, params.toArray());
     }
 
     public long countAll(String typeFilter, String statusFilter, String search) {
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM operation_history WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM operation_history WHERE owner_id = ? ");
         List<Object> params = new ArrayList<>();
+        params.add(HistoryScope.owner());
 
         if (typeFilter != null && !typeFilter.isBlank() && !"ALL".equalsIgnoreCase(typeFilter)) {
             sql.append("AND operation_type = ? ");
@@ -154,15 +157,15 @@ public class OperationHistoryRepository {
     }
 
     public int clearAll() {
-        return jdbcTemplate.update("DELETE FROM operation_history");
+        return jdbcTemplate.update("DELETE FROM operation_history WHERE owner_id = ?", HistoryScope.owner());
     }
 
     public int deleteById(String id) {
-        return jdbcTemplate.update("DELETE FROM operation_history WHERE id = ?", id);
+        return jdbcTemplate.update("DELETE FROM operation_history WHERE id = ? AND owner_id = ?", id, HistoryScope.owner());
     }
 
     public int updateStatus(String id, OperationStatus status, String failureCategory) {
-        String sql = "UPDATE operation_history SET status = ?, completed_at = ?, failure_category = ? WHERE id = ?";
-        return jdbcTemplate.update(sql, status.name(), java.time.Instant.now().toString(), failureCategory, id);
+        String sql = "UPDATE operation_history SET status = ?, completed_at = ?, failure_category = ? WHERE id = ? AND owner_id = ?";
+        return jdbcTemplate.update(sql, status.name(), java.time.Instant.now().toString(), failureCategory, id, HistoryScope.owner());
     }
 }

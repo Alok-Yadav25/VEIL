@@ -1,6 +1,5 @@
 package com.veil.util;
 
-import java.nio.file.Paths;
 
 public final class FilenameSanitizer {
 
@@ -23,16 +22,9 @@ public final class FilenameSanitizer {
         // Remove null bytes
         String cleaned = rawFilename.replace("\0", "").trim();
 
-        // Extract base name using Paths
-        try {
-            cleaned = Paths.get(cleaned).getFileName().toString();
-        } catch (Exception e) {
-            // If invalid path string, fallback to replacing slashes
-            int lastSlash = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
-            if (lastSlash >= 0) {
-                cleaned = cleaned.substring(lastSlash + 1);
-            }
-        }
+        // Treat both separator styles consistently on every operating system.
+        int lastSeparator = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
+        if (lastSeparator >= 0) cleaned = cleaned.substring(lastSeparator + 1);
 
         // Replace any remaining directory traversal sequences
         cleaned = cleaned.replace("..", "_");

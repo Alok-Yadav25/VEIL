@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
 import { Columns, Eye, Sliders, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DiffMetrics } from '../../types';
 
 interface ImageCompareSliderProps {

@@ -37,8 +37,14 @@ public class ImageValidator {
             throw new InvalidCarrierException("Failed to decode image data into pixels");
         }
 
-        int width = image.getWidth();
-        int height = image.getHeight();
+        validateDimensions(image.getWidth(), image.getHeight());
+    }
+
+    public void validateDimensions(int width, int height) {
+        if ((long) width * height > properties.getSteganography().getMaxImagePixels()) {
+            throw new InvalidCarrierException("Image exceeds the configured decoded pixel budget ("
+                    + properties.getSteganography().getMaxImagePixels() + " pixels)");
+        }
 
         int maxWidth = properties.getSteganography().getMaxImageWidth();
         int maxHeight = properties.getSteganography().getMaxImageHeight();

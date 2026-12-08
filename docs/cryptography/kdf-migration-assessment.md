@@ -1,3 +1,5 @@
+> Historical snapshot retained for context. Earlier implementation directives, deployment claims and measurements may be outdated. See the current [README](../../README.md) and source configuration.
+
 # Cryptographic Migration Assessment: PBKDF2 to Argon2id & AAD Framing
 
 ## 1. Executive Summary

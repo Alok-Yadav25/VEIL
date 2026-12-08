@@ -1,28 +1,13 @@
-# VEIL Known Limitations & Future Roadmap
+# Current limitations
 
-## 1. Known Technical Limitations
-
-1. **Lossy Compression Sensitivity**:
-   - Spatial domain LSB steganography modifies the least significant bits directly in pixel rasters.
-   - Any lossy image transformation—including converting to JPEG, uploading to platforms that compress images (such as WhatsApp, X/Twitter, Discord, or Instagram), resizing, or re-encoding—alters pixel values and destroys the embedded payload bits.
-   - Always transfer stego images as uncompressed document files (e.g. original PNG).
-
-2. **Statistical Steganalysis Detectability**:
-   - LSB steganography does not provide immunity against specialized forensic steganalysis tools (e.g., Chi-Square analysis or Sample Pair analysis). While changes are invisible to the naked human eye ($> 50$ dB PSNR), statistical distributions of LSB pairs are altered.
-   - Future roadmap: Add frequency domain steganography (DCT / DWT) for higher statistical stealth.
-
-3. **Synchronous Processing on Large Files**:
-   - Currently, operations are processed synchronously in bounded memory (max carrier 8192×8192, max payload 10 MB, max upload 25 MB).
-   - Embedding massive files takes proportional CPU time for 100,000 PBKDF2 iterations and pixel array manipulations.
-
-4. **Multi-User Access & Cloud Accounts**:
-   - The platform is designed intentionally as a local-first desktop-style workspace with zero cloud telemetry. There is no multi-tenant authentication or online user account system.
-
----
-
-## 2. Future Improvements Roadmap
-
-- [ ] DCT (Discrete Cosine Transform) frequency-domain steganography for lossy JPEG resistance.
-- [ ] Hardware-accelerated Argon2id key derivation option alongside PBKDF2.
-- [ ] Built-in Chi-Square and Sample Pair steganalysis detector to measure carrier detectability score before export.
-- [ ] Optional Reed-Solomon Error Correction Code (ECC) layer to recover payloads across minor pixel alterations.
+- Lossless PNG/BMP carriers only; output PNG. Preserve the output pixels. JPEG conversion, resizing, cropping and messaging-app recompression can prevent recovery.
+- FEC corrects a bounded number of bytes in each ciphertext block. It does not protect the public bootstrap or restore geometric alignment.
+- Standard mode trusts the backend with plaintext and passwords. Browser mode is text-only, sequential/PBKDF2/no-FEC, and requires an opaque carrier to avoid Canvas transparency loss.
+- DCT is experimental PNG processing; it is not a proven JPEG-recompression-resistant engine. Its capacity is much smaller than spatial LSB.
+- Public framing and statistical artifacts can reveal hidden data. Independent decoy payloads are not a forensic deniability guarantee. The pairs-of-values detector is experimental and can produce false positives/negatives.
+- New sharing checksum salts are hidden until threshold reconstruction; legacy VSSS shares still disclose their original raw-secret hash once decrypted. Up to eight carriers and 16 MiB combined raw share data are accepted per request.
+- The default decoded pixel budget is 4,194,304 and only one heavy API request runs at a time. Larger images require deliberate memory provisioning and a configured budget.
+- History is isolated by browser session, not a durable account. Browser-session loss or server restart loses access to earlier session history. Backend metadata writes are best-effort.
+- A valid provenance signature verifies exact file bytes and a supplied public key, not photographic truth or a person's identity.
+- No password recovery, message delivery service, or account authentication is implemented. Public hosting needs access/network controls appropriate to its audience.
+- Docker Compose persists SQLite with a volume. The free Render descriptor is ephemeral. No hosting durability or billable plan is enabled automatically.

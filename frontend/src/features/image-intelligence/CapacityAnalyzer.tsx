@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { BarChart2, Layers, HardDrive } from 'lucide-react';
-import { ImageDropzone } from '../../components/upload/ImageDropzone';
-import { CapacityRing } from '../../components/image/CapacityRing';
+import React, { useEffect, useState } from 'react';
 import { PreflightBadge } from '../../components/feedback/PreflightBadge';
+import { CapacityRing } from '../../components/image/CapacityRing';
 import { Card } from '../../components/shared/Card';
+import { ImageDropzone } from '../../components/upload/ImageDropzone';
 import { api } from '../../services/api';
 import { AnalyzeResponse } from '../../types';
 
@@ -37,6 +36,7 @@ export const CapacityAnalyzer: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      {isLoading && <p role="status" className="text-sm text-slate-400">Analyzing carrier...</p>}
       {/* Header */}
       <div className="border-b border-slate-800 pb-5">
         <div className="flex items-center gap-2">

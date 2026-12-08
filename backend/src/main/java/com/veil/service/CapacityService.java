@@ -31,6 +31,13 @@ public class CapacityService {
             String payloadType,
             String originalFilename
     ) {
+        return generatePreflightReport(width, height, imageFormat, imageFileSizeBytes, payloadBytes,
+                payloadType, originalFilename, (byte) 1, (byte) 2);
+    }
+
+    public PreflightReport generatePreflightReport(int width, int height, String imageFormat,
+            long imageFileSizeBytes, long payloadBytes, String payloadType, String originalFilename,
+            byte fecMode, byte strategyCode) {
         List<PreflightCheckItem> checks = new ArrayList<>();
         boolean allPassed = true;
 
@@ -43,7 +50,8 @@ public class CapacityService {
         // 2. Dimension check
         int maxW = properties.getSteganography().getMaxImageWidth();
         int maxH = properties.getSteganography().getMaxImageHeight();
-        boolean dimValid = width > 0 && height > 0 && width <= maxW && height <= maxH;
+        boolean dimValid = width > 0 && height > 0 && width <= maxW && height <= maxH
+                && (long) width * height <= properties.getSteganography().getMaxImagePixels();
         checks.add(new PreflightCheckItem("Image Dimensions", dimValid,
                 dimValid ? String.format("%dx%d within maximum supported boundaries (%dx%d)", width, height, maxW, maxH)
                          : String.format("Dimensions %dx%d exceed maximum %dx%d", width, height, maxW, maxH)));
@@ -58,7 +66,7 @@ public class CapacityService {
         if (!payloadSizeValid) allPassed = false;
 
         // 4. Capacity check
-        CapacityCalculator.CapacityEvaluation eval = capacityCalculator.evaluateCapacity(width, height, payloadBytes, originalFilename);
+        CapacityCalculator.CapacityEvaluation eval = capacityCalculator.evaluateCapacity(width, height, payloadBytes, originalFilename, fecMode, strategyCode);
         boolean capacityValid = "SUFFICIENT".equals(eval.status()) || "NEAR_CAPACITY".equals(eval.status());
         checks.add(new PreflightCheckItem("Carrier Capacity", capacityValid,
                 capacityValid ? String.format("Required %d bytes fits within %d bytes raw capacity (%.1f%% utilization)",
@@ -69,7 +77,7 @@ public class CapacityService {
 
         // 5. Crypto parameters check
         checks.add(new PreflightCheckItem("Cryptographic Parameters", true,
-                String.format("AES-256-GCM authenticated encryption with PBKDF2-HMAC-SHA-256 (%d iterations)",
+                String.format("AES-256-GCM with Argon2id (19 MiB, 2 iterations); optional PBKDF2 (%d iterations)",
                         properties.getCrypto().getPbkdf2Iterations())));
 
         return new PreflightReport(allPassed, checks, eval);

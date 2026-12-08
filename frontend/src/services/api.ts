@@ -1,22 +1,22 @@
 import {
   AnalyzeResponse,
+  BinaryEncodeResult,
+  CombineResult,
   CompareResponse,
+  DualEncodeResponse,
   EncodeResponse,
   ExtractResponse,
   HealthResponse,
   HistoryListResponse,
   ImageInspectionReport,
-  SecurityInfoResponse,
   OperationRecord,
-  SteganalysisResponse,
-  BinaryEncodeResult,
-  DualEncodeResponse,
+  SecurityInfoResponse,
   SplitResult,
-  CombineResult,
-  ProvenanceManifest,
-  ProvenanceVerificationResult,
-  ProvenanceKeyPair,
+  SteganalysisResponse
 } from '../types';
+import * as provenance from '../utils/provenance';
+
+const apiFetch = (url: string, init: RequestInit = {}) => fetch(url, { ...init, credentials: 'include' });
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string) || '/api/v1';
 
@@ -54,21 +54,24 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export const api = {
   async checkHealth(): Promise<HealthResponse> {
-    const res = await fetch(`${API_BASE}/health`);
+    const res = await apiFetch(`${API_BASE}/health`);
     return handleResponse<HealthResponse>(res);
   },
 
   async getSecurityInfo(): Promise<SecurityInfoResponse> {
-    const res = await fetch(`${API_BASE}/security/info`);
+    const res = await apiFetch(`${API_BASE}/security/info`);
     return handleResponse<SecurityInfoResponse>(res);
   },
 
-  async analyzeImage(imageFile: File, samplePayloadBytes: number = 1024): Promise<AnalyzeResponse> {
+  async analyzeImage(imageFile: File, samplePayloadBytes: number = 1024, payloadFilename = '', strategyCode = 2, fecMode = 1): Promise<AnalyzeResponse> {
     const formData = new FormData();
     formData.append('image', imageFile);
     formData.append('samplePayloadBytes', samplePayloadBytes.toString());
 
-    const res = await fetch(`${API_BASE}/images/analyze`, {
+    formData.append('payloadFilename', payloadFilename);
+    formData.append('strategyCode', String(strategyCode));
+    formData.append('fecMode', String(fecMode));
+    const res = await apiFetch(`${API_BASE}/images/analyze`, {
       method: 'POST',
       body: formData,
     });
@@ -79,7 +82,7 @@ export const api = {
     const formData = new FormData();
     formData.append('image', imageFile);
 
-    const res = await fetch(`${API_BASE}/images/inspect`, {
+    const res = await apiFetch(`${API_BASE}/images/inspect`, {
       method: 'POST',
       body: formData,
     });
@@ -100,7 +103,7 @@ export const api = {
     formData.append('strategyCode', strategyCode.toString());
     formData.append('fecMode', fecMode.toString());
 
-    const res = await fetch(`${API_BASE}/steganography/encode/text`, {
+    const res = await apiFetch(`${API_BASE}/steganography/encode/text`, {
       method: 'POST',
       body: formData,
     });
@@ -121,7 +124,7 @@ export const api = {
     formData.append('strategyCode', strategyCode.toString());
     formData.append('fecMode', fecMode.toString());
 
-    const res = await fetch(`${API_BASE}/steganography/encode/text/binary`, {
+    const res = await apiFetch(`${API_BASE}/steganography/encode/text/binary`, {
       method: 'POST',
       body: formData,
     });
@@ -152,6 +155,7 @@ export const api = {
       mse: parseFloat(res.headers.get('X-Veil-MSE') || '0'),
       encryptionAlgorithm: res.headers.get('X-Veil-Encryption-Algorithm') || 'AES-256-GCM',
       kdfAlgorithm: res.headers.get('X-Veil-KDF-Algorithm') || 'Argon2id',
+      fecMode: res.headers.get('X-Veil-FEC-Mode') || 'Unknown',
     };
   },
 
@@ -169,7 +173,7 @@ export const api = {
     formData.append('strategyCode', strategyCode.toString());
     formData.append('fecMode', fecMode.toString());
 
-    const res = await fetch(`${API_BASE}/steganography/encode/file`, {
+    const res = await apiFetch(`${API_BASE}/steganography/encode/file`, {
       method: 'POST',
       body: formData,
     });
@@ -192,7 +196,7 @@ export const api = {
     formData.append('decoyPassword', decoyPassword);
     formData.append('fecMode', fecMode.toString());
 
-    const res = await fetch(`${API_BASE}/steganography/encode/dual`, {
+    const res = await apiFetch(`${API_BASE}/steganography/encode/dual`, {
       method: 'POST',
       body: formData,
     });
@@ -215,7 +219,7 @@ export const api = {
     formData.append('strategyCode', strategyCode.toString());
     formData.append('fecMode', fecMode.toString());
 
-    const res = await fetch(`${API_BASE}/steganography/sharding/split`, {
+    const res = await apiFetch(`${API_BASE}/steganography/sharding/split`, {
       method: 'POST',
       body: formData,
     });
@@ -227,65 +231,26 @@ export const api = {
     images.forEach((img) => formData.append('images', img));
     formData.append('password', password);
 
-    const res = await fetch(`${API_BASE}/steganography/sharding/combine`, {
+    const res = await apiFetch(`${API_BASE}/steganography/sharding/combine`, {
       method: 'POST',
       body: formData,
     });
     return handleResponse<CombineResult>(res);
   },
 
-  async generateProvenanceKeyPair(): Promise<ProvenanceKeyPair> {
-    const res = await fetch(`${API_BASE}/provenance/keypair`);
-    return handleResponse<ProvenanceKeyPair>(res);
-  },
+  generateProvenanceKeyPair: provenance.generateProvenanceKeyPair,
+  signProvenanceImage: provenance.signProvenanceImage,
+  verifyProvenanceImage: provenance.verifyProvenanceImage,
 
-  async signProvenanceImage(
-    imageFile: File,
-    privateKey: string,
-    publicKey: string,
-    attribution?: string
-  ): Promise<ProvenanceManifest> {
-    const formData = new FormData();
-    formData.append('image', imageFile);
-    formData.append('privateKey', privateKey);
-    formData.append('publicKey', publicKey);
-    if (attribution) formData.append('attribution', attribution);
-
-    const res = await fetch(`${API_BASE}/provenance/sign`, {
-      method: 'POST',
-      body: formData,
-    });
-    return handleResponse<ProvenanceManifest>(res);
-  },
-
-  async verifyProvenanceImage(
-    imageFile: File,
-    publicKey: string,
-    signature: string,
-    timestamp: string,
-    attribution?: string
-  ): Promise<ProvenanceVerificationResult> {
-    const formData = new FormData();
-    formData.append('image', imageFile);
-    formData.append('publicKey', publicKey);
-    formData.append('signature', signature);
-    formData.append('timestamp', timestamp);
-    if (attribution) formData.append('attribution', attribution);
-
-    const res = await fetch(`${API_BASE}/provenance/verify`, {
-      method: 'POST',
-      body: formData,
-    });
-    return handleResponse<ProvenanceVerificationResult>(res);
-  },
-
-  async encodeFileBinary(imageFile: File, payloadFile: File, password: string): Promise<BinaryEncodeResult> {
+  async encodeFileBinary(imageFile: File, payloadFile: File, password: string, strategyCode = 2, fecMode = 1): Promise<BinaryEncodeResult> {
     const formData = new FormData();
     formData.append('image', imageFile);
     formData.append('payloadFile', payloadFile);
     formData.append('password', password);
 
-    const res = await fetch(`${API_BASE}/steganography/encode/file/binary`, {
+    formData.append('strategyCode', String(strategyCode));
+    formData.append('fecMode', String(fecMode));
+    const res = await apiFetch(`${API_BASE}/steganography/encode/file/binary`, {
       method: 'POST',
       body: formData,
     });
@@ -316,6 +281,7 @@ export const api = {
       mse: parseFloat(res.headers.get('X-Veil-MSE') || '0'),
       encryptionAlgorithm: res.headers.get('X-Veil-Encryption-Algorithm') || 'AES-256-GCM',
       kdfAlgorithm: res.headers.get('X-Veil-KDF-Algorithm') || 'Argon2id',
+      fecMode: res.headers.get('X-Veil-FEC-Mode') || 'Unknown',
     };
   },
 
@@ -323,7 +289,7 @@ export const api = {
     const formData = new FormData();
     formData.append('image', imageFile);
 
-    const res = await fetch(`${API_BASE}/steganalysis/analyze`, {
+    const res = await apiFetch(`${API_BASE}/steganalysis/analyze`, {
       method: 'POST',
       body: formData,
     });
@@ -335,7 +301,7 @@ export const api = {
     formData.append('image', imageFile);
     formData.append('password', password);
 
-    const res = await fetch(`${API_BASE}/steganography/extract`, {
+    const res = await apiFetch(`${API_BASE}/steganography/extract`, {
       method: 'POST',
       body: formData,
     });
@@ -347,7 +313,7 @@ export const api = {
     formData.append('original', originalFile);
     formData.append('encoded', encodedFile);
 
-    const res = await fetch(`${API_BASE}/steganography/compare`, {
+    const res = await apiFetch(`${API_BASE}/steganography/compare`, {
       method: 'POST',
       body: formData,
     });
@@ -369,24 +335,24 @@ export const api = {
     if (params?.offset !== undefined) searchParams.append('offset', params.offset.toString());
 
     const url = `${API_BASE}/history${searchParams.toString() ? '?' + searchParams.toString() : ''}`;
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     return handleResponse<HistoryListResponse>(res);
   },
 
   async getHistoryById(id: string): Promise<OperationRecord> {
-    const res = await fetch(`${API_BASE}/history/${id}`);
+    const res = await apiFetch(`${API_BASE}/history/${id}`);
     return handleResponse<OperationRecord>(res);
   },
 
   async clearHistory(): Promise<{ cleared: boolean; recordsDeleted: number }> {
-    const res = await fetch(`${API_BASE}/history`, {
+    const res = await apiFetch(`${API_BASE}/history`, {
       method: 'DELETE',
     });
     return handleResponse<{ cleared: boolean; recordsDeleted: number }>(res);
   },
 
   async deleteHistoryItem(id: string): Promise<{ deleted: boolean; id: string }> {
-    const res = await fetch(`${API_BASE}/history/${id}`, {
+    const res = await apiFetch(`${API_BASE}/history/${id}`, {
       method: 'DELETE',
     });
     return handleResponse<{ deleted: boolean; id: string }>(res);

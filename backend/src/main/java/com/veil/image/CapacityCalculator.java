@@ -1,52 +1,66 @@
 package com.veil.image;
 
 import com.veil.crypto.CryptoConstants;
+import com.veil.fec.FecMode;
 import com.veil.steganography.StegoConstants;
 import org.springframework.stereotype.Component;
-
 import java.nio.charset.StandardCharsets;
 
+/** Exact envelope, plaintext, GCM and FEC sizing shared by preflight and execution. */
 @Component
 public class CapacityCalculator {
+    public static final int BASE_OVERHEAD_BYTES = StegoConstants.ENVELOPE_HEADER_SIZE_BYTES + 16 + 8;
 
-    public static final int BASE_OVERHEAD_BYTES =
-            StegoConstants.ENVELOPE_HEADER_SIZE_BYTES + // 42 bytes (Magic + Envelope header)
-            (CryptoConstants.TAG_LENGTH_BITS / 8) +    // 16 bytes (AES-GCM Auth Tag)
-            1 + 1 + 2 + 4;                             // 8 bytes (Plaintext header: ver, type, fnLen, contentLen)
-            // = 66 bytes total base overhead
-
-    public record CapacityEvaluation(
-            int width,
-            int height,
-            long pixelCount,
-            int availableChannels,
-            long rawCapacityBytes,
-            long envelopeOverheadBytes,
-            long usableCapacityBytes,
-            long payloadBytes,
-            long estimatedTotalRequiredBytes,
-            long remainingBytes,
-            double utilizationPercentage,
-            String status // SUFFICIENT, NEAR_CAPACITY, INSUFFICIENT
-    ) {}
+    public record CapacityEvaluation(int width, int height, long pixelCount, int availableChannels,
+            long rawCapacityBytes, long envelopeOverheadBytes, long usableCapacityBytes,
+            long payloadBytes, long estimatedTotalRequiredBytes, long remainingBytes,
+            double utilizationPercentage, String status) {}
 
     public long calculateRawCapacityBytes(int width, int height) {
-        if (width <= 0 || height <= 0) return 0;
-        long totalBits = ((long) width) * height * StegoConstants.CHANNELS_PER_PIXEL;
-        return totalBits / StegoConstants.BITS_PER_BYTE;
+        return width <= 0 || height <= 0 ? 0 : (long) width * height * 3 / 8;
+    }
+
+    public long calculateStrategyCapacityBytes(int width, int height, byte strategy) {
+        if (strategy < 1 || strategy > 3) throw new IllegalArgumentException("Unsupported embedding strategy");
+        long rgbCapacity = calculateRawCapacityBytes(width, height);
+        if (strategy != CryptoConstants.STRATEGY_DCT_CODE) return rgbCapacity;
+        if (rgbCapacity < 44 || width < 8 || height < 8) return 0;
+        // DCT stores only the body in coefficients; its header is spatial.
+        return 44 + (long) (width / 8) * (height / 8) * 4 / 8;
     }
 
     public long calculateOverheadBytes(String filename) {
-        int filenameBytes = (filename != null && !filename.isBlank())
-                ? filename.getBytes(StandardCharsets.UTF_8).length
-                : 0;
-        return BASE_OVERHEAD_BYTES + filenameBytes;
+        return BASE_OVERHEAD_BYTES + filenameLength(filename);
+    }
+
+    private int filenameLength(String filename) {
+        return filename == null ? 0 : filename.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    public long requiredBytes(long payloadBytes, String filename, byte fecMode) {
+        if (payloadBytes < 0 || payloadBytes > Integer.MAX_VALUE - 65560L)
+            throw new IllegalArgumentException("Invalid payload size");
+        FecMode mode = FecMode.fromCode(fecMode);
+        long encrypted = payloadBytes + filenameLength(filename) + 8 + 16;
+        if (mode == FecMode.NONE) return 44 + encrypted;
+        int dataPerBlock = 255 - mode.getParityBytes();
+        long blocks = (encrypted + dataPerBlock - 1) / dataPerBlock;
+        return 44 + 6 + encrypted + blocks * (2 + mode.getParityBytes());
+    }
+
+    private long maximumPayload(long raw, String filename, byte fecMode) {
+        if (requiredBytes(0, filename, fecMode) > raw) return 0;
+        long low = 0, high = raw;
+        while (low < high) {
+            long mid = (low + high + 1) / 2;
+            if (requiredBytes(mid, filename, fecMode) <= raw) low = mid;
+            else high = mid - 1;
+        }
+        return low;
     }
 
     public long calculateUsableCapacityBytes(int width, int height, String filename) {
-        long raw = calculateRawCapacityBytes(width, height);
-        long overhead = calculateOverheadBytes(filename);
-        return Math.max(0, raw - overhead);
+        return maximumPayload(calculateRawCapacityBytes(width, height), filename, CryptoConstants.FEC_MODE_BALANCED);
     }
 
     public CapacityEvaluation evaluateCapacity(int width, int height, long payloadBytes, String filename) {
@@ -54,52 +68,16 @@ public class CapacityCalculator {
     }
 
     public CapacityEvaluation evaluateCapacity(int width, int height, long payloadBytes, String filename, byte fecMode) {
-        long pixels = ((long) width) * height;
-        long raw = calculateRawCapacityBytes(width, height);
-        long overhead = calculateOverheadBytes(filename);
+        return evaluateCapacity(width, height, payloadBytes, filename, fecMode, CryptoConstants.STRATEGY_KEYED_SCATTER_CODE);
+    }
 
-        // Account for FEC parity blocks if active
-        long fecOverhead = 0;
-        if (fecMode == CryptoConstants.FEC_MODE_BALANCED) {
-            // RS(255, 239) => ~6.7% parity + 2 bytes per block + 6 byte header
-            long blocks = Math.max(1, (payloadBytes + 238) / 239);
-            fecOverhead = 6 + (blocks * 18);
-        } else if (fecMode == CryptoConstants.FEC_MODE_HIGH) {
-            // RS(255, 223) => ~14.3% parity + 2 bytes per block + 6 byte header
-            long blocks = Math.max(1, (payloadBytes + 222) / 223);
-            fecOverhead = 6 + (blocks * 34);
-        }
-        overhead += fecOverhead;
-
-        long usable = Math.max(0, raw - overhead);
-        long estimatedTotal = payloadBytes + overhead;
-        long remaining = raw - estimatedTotal;
-
-        double utilization = raw > 0 ? ((double) estimatedTotal / raw) * 100.0 : 0.0;
-        utilization = Math.round(utilization * 100.0) / 100.0;
-
-        String status;
-        if (estimatedTotal > raw) {
-            status = "INSUFFICIENT";
-        } else if (utilization >= 80.0) {
-            status = "NEAR_CAPACITY";
-        } else {
-            status = "SUFFICIENT";
-        }
-
-        return new CapacityEvaluation(
-                width,
-                height,
-                pixels,
-                StegoConstants.CHANNELS_PER_PIXEL,
-                raw,
-                overhead,
-                usable,
-                payloadBytes,
-                estimatedTotal,
-                remaining,
-                utilization,
-                status
-        );
+    public CapacityEvaluation evaluateCapacity(int width, int height, long payloadBytes, String filename,
+                                               byte fecMode, byte strategy) {
+        long raw = calculateStrategyCapacityBytes(width, height, strategy);
+        long required = requiredBytes(payloadBytes, filename, fecMode);
+        double utilization = raw == 0 ? 0 : Math.round(10000.0 * required / raw) / 100.0;
+        return new CapacityEvaluation(width, height, (long) width * height, 3, raw, required - payloadBytes,
+                maximumPayload(raw, filename, fecMode), payloadBytes, required, raw - required,
+                utilization, required > raw ? "INSUFFICIENT" : utilization >= 80 ? "NEAR_CAPACITY" : "SUFFICIENT");
     }
 }

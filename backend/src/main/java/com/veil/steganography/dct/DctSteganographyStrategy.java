@@ -100,12 +100,7 @@ public class DctSteganographyStrategy implements EmbeddingStrategy {
         // 1. Create working copy
         int imageType = carrier.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
         BufferedImage encoded = new BufferedImage(width, height, imageType);
-        Graphics2D g2d = encoded.createGraphics();
-        try {
-            g2d.drawImage(carrier, 0, 0, null);
-        } finally {
-            g2d.dispose();
-        }
+        encoded.getRaster().setRect(carrier.getRaster());
 
         // 2. Embed the bootstrap header into spatial LSBs [0, headerBits - 1] so LsbDecoder discovers DCT strategy
         int headerBits = headerSize * StegoConstants.BITS_PER_BYTE;

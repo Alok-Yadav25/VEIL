@@ -39,7 +39,7 @@ public class MultiCarrierShardingService {
     public record StegoShareResult(
             int shareIndex,
             String filename,
-            byte[] encodedPngBytes,
+            @com.fasterxml.jackson.annotation.JsonIgnore byte[] encodedPngBytes,
             String base64Image,
             double psnrDb,
             long carrierCapacityBytes
@@ -57,7 +57,7 @@ public class MultiCarrierShardingService {
             int totalShares,
             int sharesProvided,
             String recoveredText,
-            byte[] recoveredBytes,
+            @com.fasterxml.jackson.annotation.JsonIgnore byte[] recoveredBytes,
             String sha256Checksum,
             boolean verified
     ) {}
@@ -74,8 +74,8 @@ public class MultiCarrierShardingService {
             byte strategyCode,
             byte fecMode
     ) {
-        if (carrierImages == null || carrierImages.isEmpty()) {
-            throw new SteganographyException("At least 2 carrier images required for secret distribution", "INVALID_CARRIERS");
+        if (carrierImages == null || carrierImages.size() < 2 || carrierImages.size() > 8) {
+            throw new SteganographyException("Select between 2 and 8 carriers per request", "INVALID_CARRIERS");
         }
         int totalShares = carrierImages.size();
         if (threshold > totalShares) {
@@ -167,7 +167,7 @@ public class MultiCarrierShardingService {
         byte[] combinedSecret = shamirSecretSharing.combine(recoveredShares);
 
         ShamirSecretSharing.Share sample = recoveredShares.get(0);
-        String hexChecksum = java.util.HexFormat.of().formatHex(sample.sha256Checksum());
+        String hexChecksum = com.veil.util.ChecksumUtil.sha256Hex(combinedSecret);
 
         String textRepresentation = null;
         try {

@@ -37,7 +37,10 @@ public class ImageController {
     @Operation(summary = "Analyze image carrier capacity and run preflight checks")
     public ResponseEntity<AnalyzeResponse> analyzeImage(
             @RequestPart("image") MultipartFile imageFile,
-            @RequestParam(value = "samplePayloadBytes", defaultValue = "1024") long samplePayloadBytes
+            @RequestParam(value = "samplePayloadBytes", defaultValue = "1024") long samplePayloadBytes,
+            @RequestParam(value = "payloadFilename", defaultValue = "") String payloadFilename,
+            @RequestParam(value = "strategyCode", defaultValue = "2") byte strategyCode,
+            @RequestParam(value = "fecMode", defaultValue = "1") byte fecMode
     ) throws IOException {
         byte[] bytes = imageFile.getBytes();
         String filename = imageFile.getOriginalFilename();
@@ -47,17 +50,12 @@ public class ImageController {
         int height = image.getHeight();
         boolean hasAlpha = image.getColorModel().hasAlpha();
         int colorDepth = image.getColorModel().getPixelSize();
-        long rawCapacity = capacityCalculator.calculateRawCapacityBytes(width, height);
-        long usableCapacity = capacityCalculator.calculateUsableCapacityBytes(width, height, null);
+        payloadFilename = payloadFilename.isEmpty() ? "" : com.veil.util.FilenameSanitizer.sanitize(payloadFilename);
+        var eval = capacityCalculator.evaluateCapacity(width, height, samplePayloadBytes, payloadFilename, fecMode, strategyCode);
+        long rawCapacity = eval.rawCapacityBytes();
+        long usableCapacity = eval.usableCapacityBytes();
 
-        String format = (filename != null && filename.toLowerCase().endsWith(".bmp")) ? "BMP" : "PNG";
-
-        CapacityCalculator.CapacityEvaluation eval = capacityCalculator.evaluateCapacity(
-                width,
-                height,
-                samplePayloadBytes,
-                null
-        );
+        String format = (bytes[0] == 0x42 && bytes[1] == 0x4d) ? "BMP" : "PNG";
 
         CapacityService.PreflightReport preflight = capacityService.generatePreflightReport(
                 width,
@@ -66,7 +64,7 @@ public class ImageController {
                 bytes.length,
                 samplePayloadBytes,
                 "SAMPLE",
-                filename
+                payloadFilename, fecMode, strategyCode
         );
 
         AnalyzeResponse response = new AnalyzeResponse(

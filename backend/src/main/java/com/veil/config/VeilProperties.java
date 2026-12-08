@@ -60,6 +60,7 @@ public class VeilProperties {
     public static class Steganography {
         private int maxImageWidth = 8192;
         private int maxImageHeight = 8192;
+        private long maxImagePixels = 4194304;
         private long maxPayloadSizeBytes = 10485760;
         private String magicBytes = "VEIL";
         private int envelopeVersion = 3;
@@ -68,6 +69,9 @@ public class VeilProperties {
 
         public int getMaxImageWidth() { return maxImageWidth; }
         public void setMaxImageWidth(int maxImageWidth) { this.maxImageWidth = maxImageWidth; }
+
+        public long getMaxImagePixels() { return maxImagePixels; }
+        public void setMaxImagePixels(long value) { this.maxImagePixels = value; }
 
         public int getMaxImageHeight() { return maxImageHeight; }
         public void setMaxImageHeight(int maxImageHeight) { this.maxImageHeight = maxImageHeight; }

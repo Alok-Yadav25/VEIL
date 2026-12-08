@@ -344,7 +344,10 @@ public class ReedSolomonCodec {
         int totalBlocks = buffer.getShort() & 0xFFFF;
         int parityBytes = mode.getParityBytes();
 
-        if (originalLength < 0 || totalBlocks <= 0) {
+        int maxDataPerBlock = 255 - parityBytes;
+        int expectedBlocks = originalLength <= 0 ? 1 : (int) (((long) originalLength + maxDataPerBlock - 1) / maxDataPerBlock);
+        if (originalLength < 0 || originalLength > fecData.length || totalBlocks != expectedBlocks
+                || calculateEncodedLength(originalLength, mode) != fecData.length) {
             throw new PayloadCorruptedException("Invalid FEC header metadata: len=" + originalLength + ", blocks=" + totalBlocks);
         }
 
@@ -357,6 +360,9 @@ public class ReedSolomonCodec {
             }
             int chunkLen = buffer.getShort() & 0xFFFF;
             int blockSize = chunkLen + parityBytes;
+            int expectedChunk = Math.min(maxDataPerBlock, originalLength - writeOffset);
+            if (chunkLen != expectedChunk || chunkLen > maxDataPerBlock)
+                throw new PayloadCorruptedException("Invalid FEC block length");
 
             if (buffer.remaining() < blockSize) {
                 throw new PayloadCorruptedException("FEC container truncated inside block " + b);
@@ -373,6 +379,8 @@ public class ReedSolomonCodec {
             }
         }
 
+        if (writeOffset != originalLength || buffer.hasRemaining())
+            throw new PayloadCorruptedException("FEC length mismatch");
         return recovered;
     }
 }

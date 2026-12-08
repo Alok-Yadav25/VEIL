@@ -100,6 +100,7 @@ export interface EncodeResponse {
   encryptionAlgorithm: string;
   keyDerivationAlgorithm: string;
   pbkdf2Iterations: number;
+  fecMode: string;
 }
 
 export interface ExtractResponse {
@@ -115,6 +116,7 @@ export interface ExtractResponse {
   envelopeVersion: number;
   encryptionAlgorithm: string;
   keyDerivationAlgorithm: string;
+  fecMode: string;
 }
 
 export interface CompareResponse {
@@ -210,6 +212,7 @@ export interface BinaryEncodeResult {
   mse: number;
   encryptionAlgorithm: string;
   kdfAlgorithm: string;
+  fecMode?: string;
 }
 
 export interface DualEncodeResponse {
@@ -268,7 +271,7 @@ export interface ProvenanceVerificationResult {
   status: string;
   attribution: string;
   signedTimestamp: string;
-  expectedSha256: string;
+  expectedSha256: string | null;
   actualSha256: string;
   publicKeyBase64: string;
   message: string;

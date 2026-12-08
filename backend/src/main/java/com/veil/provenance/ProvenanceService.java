@@ -24,7 +24,7 @@ import java.util.HexFormat;
  * <p>Enables creators to cryptographically sign carrier or stego images, generating an
  * authenticity manifest that can be verified by any recipient without trusting intermediaries.</p>
  *
- * <p><b>Honest Capability Disclosure:</b> Cryptographic provenance guarantees raster data integrity
+ * <p><b>Honest Capability Disclosure:</b> Cryptographic provenance guarantees file data integrity
  * and author attribution by the private key holder. It does not certify camera sensor reality,
  * capture location, or whether the image itself is AI-generated.</p>
  */
@@ -79,7 +79,7 @@ public class ProvenanceService {
     }
 
     /**
-     * Signs an image raster with an Ed25519 private key.
+     * Signs an image file with an Ed25519 private key.
      */
     public ProvenanceManifest signImage(
             byte[] imageBytes,
@@ -111,8 +111,14 @@ public class ProvenanceService {
             sig.update(statement);
             byte[] signatureBytes = sig.sign();
             String signatureBase64 = Base64.getEncoder().encodeToString(signatureBytes);
+            PublicKey provided = KeyFactory.getInstance(ALGORITHM).generatePublic(
+                    new X509EncodedKeySpec(Base64.getDecoder().decode(publicKeyBase64)));
+            Signature check = Signature.getInstance(ALGORITHM);
+            check.initVerify(provided); check.update(statement);
+            if (!check.verify(signatureBytes)) throw new IllegalArgumentException("Public and private keys do not match");
+            java.util.Arrays.fill(privKeyBytes, (byte) 0);
 
-            String honestyNotice = "HONEST PROVENANCE NOTICE: Ed25519 signature guarantees raster byte integrity " +
+            String honestyNotice = "HONEST PROVENANCE NOTICE: Ed25519 signature guarantees file byte integrity " +
                     "and authorship attribution by the private key holder. It does not certify physical sensor capture " +
                     "authenticity or whether the visual content is synthetic.";
 
@@ -132,7 +138,7 @@ public class ProvenanceService {
     }
 
     /**
-     * Verifies the authenticity of an image raster against an Ed25519 signature.
+     * Verifies the authenticity of an image file against an Ed25519 signature.
      */
     public VerificationResult verifyImage(
             byte[] imageBytes,
@@ -145,7 +151,7 @@ public class ProvenanceService {
             throw new SteganographyException("Image payload cannot be empty", "EMPTY_PAYLOAD");
         }
 
-        String honestyNotice = "HONEST PROVENANCE NOTICE: Verified Ed25519 signatures certify bit-for-bit raster " +
+        String honestyNotice = "HONEST PROVENANCE NOTICE: Verified Ed25519 signatures certify bit-for-bit file " +
                 "integrity and non-repudiation by the declared signing key. No photographic camera ground-truth is implied.";
 
         try {
@@ -172,10 +178,10 @@ public class ProvenanceService {
                         "AUTHENTIC_AND_VERIFIED",
                         attribution,
                         timestamp,
-                        actualHashHex,
+                        null,
                         actualHashHex,
                         publicKeyBase64,
-                        "Cryptographic signature verified: Raster bytes are identical to the signed artifact. Authorship confirmed.",
+                        "Cryptographic signature verified: File bytes are identical to the signed artifact. Authorship confirmed.",
                         honestyNotice
                 );
             } else {
@@ -184,10 +190,10 @@ public class ProvenanceService {
                         "SIGNATURE_INVALID_OR_TAMPERED",
                         attribution,
                         timestamp,
-                        actualHashHex,
+                        null,
                         actualHashHex,
                         publicKeyBase64,
-                        "Verification failed: Signature does not match the image raster or metadata. The image may have been altered or compressed.",
+                        "Verification failed: Signature does not match the image file or metadata. The image may have been altered or compressed.",
                         honestyNotice
                 );
             }

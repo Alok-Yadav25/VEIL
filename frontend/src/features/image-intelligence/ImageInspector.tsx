@@ -1,8 +1,8 @@
+import { AlertTriangle, ShieldCheck, Sparkles } from 'lucide-react';
 import React, { useState } from 'react';
-import { Sparkles, FileText, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-react';
-import { ImageDropzone } from '../../components/upload/ImageDropzone';
 import { Button } from '../../components/shared/Button';
 import { Card } from '../../components/shared/Card';
+import { ImageDropzone } from '../../components/upload/ImageDropzone';
 import { api, ApiError } from '../../services/api';
 import { ImageInspectionReport } from '../../types';
 

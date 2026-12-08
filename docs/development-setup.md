@@ -1,72 +1,33 @@
-# VEIL Development Setup & Execution Guide
+# Development setup
 
-## Prerequisites
+Use JDK 21 and Node 22.12+ (`.nvmrc` selects Node 22). The committed Maven wrapper downloads Maven 3.9.6; no system Maven or database server is required. Initial dependency downloads need network access.
 
-- **Java**: Java 21 LTS or newer (tested with Oracle / OpenJDK 21+)
-- **Node.js**: v18+ (tested with Node v22.14.0)
-- **npm**: v9+ (tested with npm 10.9.2)
-- **Maven**: Bundled Maven wrapper (`./mvnw`) included in `backend/`
+From the repository root:
 
-No Docker, paid database, or external cloud accounts are required.
-
----
-
-## Quick Start (One Command)
-
-From the project root:
-
-```bash
-# Make scripts executable
-chmod +x scripts/*.sh
-
-# Run both backend and frontend concurrently
-./scripts/dev.sh
-```
-
-Or start each layer individually:
-
-### 1. Start the Java Spring Boot Backend
-```bash
-cd backend
-./mvnw spring-boot:run
-```
-The backend starts on `http://127.0.0.1:8080`.
-- Health check: `http://127.0.0.1:8080/api/v1/health`
-- Swagger UI: `http://127.0.0.1:8080/api/v1/swagger-ui.html`
-- OpenAPI JSON: `http://127.0.0.1:8080/api/v1/api-docs`
-
-### 2. Start the React Frontend
-In a separate terminal window:
 ```bash
 cd frontend
-npm install
-npm run dev
+npm ci
+cd ..
+bash scripts/dev.sh
 ```
-The frontend starts on `http://127.0.0.1:5173`.
-Vite is pre-configured to proxy `/api` requests directly to `http://127.0.0.1:8080`.
 
----
+Open http://127.0.0.1:5173. The backend binds to 127.0.0.1:8080 by default, and Vite proxies `/api` there. The helper rejects a different PORT because its default proxy targets 8080. Ctrl+C stops its own process tree.
 
-## Running Automated Tests
+For manual startup, run `./mvnw spring-boot:run` from `backend/` and `npm run dev` from `frontend/` in separate terminals. On Windows use `mvnw.cmd`; PowerShell environment overrides use `$env:PORT = "8080"` before the command.
 
-### Run Backend Tests
+Check both paths:
+
 ```bash
-cd backend
-./mvnw test
+curl -fsS http://127.0.0.1:8080/api/v1/health
+curl -fsS http://127.0.0.1:5173/api/v1/health
 ```
 
-### Run Frontend Tests
-```bash
-cd frontend
-npm test
-```
+SQLite defaults to `veil.db` relative to the backend working directory. Override `SQLITE_DB_PATH` with an absolute writable path. Existing rows are preserved during migration; pre-session rows are not exposed through browser history.
 
-### Build Everything for Production
-```bash
-# Frontend production bundle
-cd frontend && npm run build
+`frontend/.env.local` may set `VITE_API_BASE_URL=https://your-server.example/api/v1`. This value is public and embedded at build time. For local alternate backend ports use `VITE_API_PROXY_TARGET`. Restart Vite after changing environment files. Same-origin hosting avoids cross-site cookie restrictions.
 
-# Backend production executable JAR
-cd ../backend && ./mvnw clean package -DskipTests
-```
-The standalone executable JAR will be located at `backend/target/veil-backend-1.0.0.jar`.
+Standard Studio uploads secrets/passwords to the configured backend. Browser-only text mode skips carrier preflight and encoding/extraction uploads. Provenance signing is browser-local. See the threat model for processing boundaries.
+
+`bash scripts/build.sh` creates a combined JAR including frontend assets and runs backend tests. `docker compose up --build` provides a persistent local deployment at port 10000.
+
+If Node reports an architecture error on Apple Silicon, ensure the arm64 Node installation is first in PATH. If Java compilation cannot target 21, check JAVA_HOME and `./mvnw -version`. If Chromium is absent, run `npx --no-install playwright install chromium` inside frontend. Browser tests manage dedicated servers and must have ports 5183/18081 free.

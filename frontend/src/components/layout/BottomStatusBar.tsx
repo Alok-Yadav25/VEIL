@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { ShieldCheck, EyeOff, Activity, Sparkles, Github } from 'lucide-react';
 import clsx from 'clsx';
+import { EyeOff, Github, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
 
 export interface BottomStatusBarProps {
   engineStatus?: string;

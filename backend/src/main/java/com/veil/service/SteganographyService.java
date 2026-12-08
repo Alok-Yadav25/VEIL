@@ -219,6 +219,11 @@ public class SteganographyService {
             byte kdfId,
             byte fecMode
     ) {
+        if (contentBytes.length > properties.getSteganography().getMaxPayloadSizeBytes())
+            throw new SteganographyException("Payload exceeds the configured size limit", "PAYLOAD_TOO_LARGE");
+        if (strategyCode < 1 || strategyCode > 3 || (kdfId != 1 && kdfId != 2))
+            throw new SteganographyException("Unsupported strategy or KDF", "INVALID_PARAMETERS");
+        FecMode.fromCode(fecMode);
         long startTime = System.currentTimeMillis();
         String safeCarrierName = FilenameSanitizer.sanitize(carrierFilename);
         PayloadTypeEnum payloadTypeEnum = payloadType == PayloadType.TEXT ? PayloadTypeEnum.TEXT : PayloadTypeEnum.FILE;
@@ -228,6 +233,10 @@ public class SteganographyService {
             BufferedImage carrierImage = imageProcessingService.readSupportedImage(carrierBytes, safeCarrierName);
             int width = carrierImage.getWidth();
             int height = carrierImage.getHeight();
+
+            var exactCapacity = capacityCalculator.evaluateCapacity(width, height, contentBytes.length, filename, fecMode, strategyCode);
+            if (exactCapacity.remainingBytes() < 0)
+                throw new com.veil.exception.CapacityExceededException(exactCapacity.estimatedTotalRequiredBytes(), exactCapacity.rawCapacityBytes());
 
             // 2. Prepare plaintext structure
             PlaintextPayload plaintextPayload = new PlaintextPayload(
@@ -246,7 +255,7 @@ public class SteganographyService {
             EncryptionService.KeyDerivationOutput keys = encryptionService.deriveKeys(password, salt, kdfId);
 
             // 5. Calculate ciphertext lengths and build bootstrap header (Version 3 with strategy and FEC code)
-            int envelopeVersion = properties.getSteganography().getEnvelopeVersion();
+            int envelopeVersion = CryptoConstants.CURRENT_ENVELOPE_VERSION;
             com.veil.fec.FecMode fecModeEnum = com.veil.fec.FecMode.fromCode(fecMode);
             int rawCiphertextLen = serializedPlaintext.length + CryptoConstants.GCM_TAG_LENGTH_BYTES;
             int totalFecCiphertextLen = reedSolomonCodec.calculateEncodedLength(rawCiphertextLen, fecModeEnum);
@@ -298,7 +307,7 @@ public class SteganographyService {
                     height,
                     contentBytes.length,
                     filename,
-                    fecMode
+                    fecMode, strategyCode
             );
 
             // 11. Embed envelope into LSBs using selected strategy and derived embedding key
@@ -328,6 +337,13 @@ public class SteganographyService {
             if (!Arrays.equals(verifiedCiphertext, ciphertextWithTag)) {
                 throw new SteganographyException("Recoverability verification failed: FEC decoded payload does not match original ciphertext", "RECOVERABILITY_MISMATCH");
             }
+
+            byte[] verifiedPlaintext = encryptionService.decryptWithAad(
+                    verifiedCiphertext, keys.masterKey(), nonce, recoveredEnvelope.getRawHeaderBytes());
+            try {
+                if (!Arrays.equals(verifiedPlaintext, serializedPlaintext))
+                    throw new SteganographyException("Plaintext recoverability mismatch", "RECOVERABILITY_MISMATCH");
+            } finally { Arrays.fill(verifiedPlaintext, (byte) 0); }
 
             // 13. Calculate image difference metrics
             ImageDiffCalculator.DiffMetrics diffMetrics = imageDiffCalculator.compare(carrierImage, encodedImage);
@@ -402,6 +418,11 @@ public class SteganographyService {
             String carrierFilename,
             char[] password
     ) {
+        return extractPayload(carrierBytes, carrierFilename, password, true);
+    }
+
+    public ExtractExecutionResult extractPayload(byte[] carrierBytes, String carrierFilename,
+            char[] password, boolean recordFailure) {
         String safeName = FilenameSanitizer.sanitize(carrierFilename);
         try {
             // 1. Read carrier image
@@ -448,9 +469,14 @@ public class SteganographyService {
                 );
             }
 
+            if (decryptedPlaintext.length > properties.getSteganography().getMaxPayloadSizeBytes() + 65543L)
+                throw new SteganographyException("Recovered payload exceeds configured size limit", "PAYLOAD_TOO_LARGE");
+
             // 7. Deserialize plaintext structure
             PlaintextPayload plaintextPayload = payloadCodec.deserializePlaintext(decryptedPlaintext);
 
+            if (plaintextPayload.getPayloadType() != header.payloadType())
+                throw new PayloadCorruptedException("Header and plaintext payload types differ", "INVALID_PAYLOAD_TYPE");
             String recoveredText = null;
             byte[] recoveredFileBytes = null;
             String sanitizedFilename = null;
@@ -505,10 +531,10 @@ public class SteganographyService {
             );
 
         } catch (RuntimeException e) {
-            historyService.recordFailure(OperationType.EXTRACT_PAYLOAD, PayloadTypeEnum.UNKNOWN, safeName, e.getClass().getSimpleName());
+            if (recordFailure) historyService.recordFailure(OperationType.EXTRACT_PAYLOAD, PayloadTypeEnum.UNKNOWN, safeName, e.getClass().getSimpleName());
             throw e;
         } catch (Exception e) {
-            historyService.recordFailure(OperationType.EXTRACT_PAYLOAD, PayloadTypeEnum.UNKNOWN, safeName, e.getClass().getSimpleName());
+            if (recordFailure) historyService.recordFailure(OperationType.EXTRACT_PAYLOAD, PayloadTypeEnum.UNKNOWN, safeName, e.getClass().getSimpleName());
             throw new SteganographyException("Extraction operation failed: " + e.getMessage(), "EXTRACT_FAILED", e);
         }
     }

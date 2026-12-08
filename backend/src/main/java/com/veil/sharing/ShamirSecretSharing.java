@@ -19,7 +19,7 @@ import java.util.Set;
  *
  * <p>Provides information-theoretically secure (K, N) threshold secret sharing:
  * Any subset of K or more shares can reconstruct the original secret byte-for-byte.
- * Any subset of K - 1 or fewer shares reveals zero information about the secret.</p>
+ * The checksum is salted with 256 hidden random bits, reconstructed only at threshold.</p>
  *
  * <p>Each share includes self-describing framing with a SHA-256 integrity checksum
  * to guarantee that reconstructed secrets are mathematically verified.</p>
@@ -27,7 +27,8 @@ import java.util.Set;
 @Component
 public class ShamirSecretSharing {
 
-    public static final byte[] SHARE_MAGIC = new byte[]{'V', 'S', 'S', 'S'}; // VEIL Secret Sharing Scheme
+    public static final byte[] SHARE_MAGIC = new byte[]{'V', 'S', 'S', '2'}; // VEIL Secret Sharing Scheme
+    private static final byte[] LEGACY_MAGIC = new byte[]{'V', 'S', 'S', 'S'};
     public static final int HEADER_LENGTH = 4 + 1 + 1 + 1 + 4 + 32; // Magic(4) + K(1) + N(1) + Index(1) + Len(4) + SHA256(32) = 43 bytes
 
     private final GaloisField256 gf = GaloisField256.INSTANCE;
@@ -38,14 +39,18 @@ public class ShamirSecretSharing {
             int threshold,
             int totalShares,
             byte[] data,
-            byte[] sha256Checksum
+            byte[] sha256Checksum,
+            int version
     ) {
+        public Share(int index, int threshold, int totalShares, byte[] data, byte[] checksum) {
+            this(index, threshold, totalShares, data, checksum, 2);
+        }
         /**
          * Serializes the share into a self-describing binary envelope.
          */
         public byte[] toBytes() {
             ByteBuffer buffer = ByteBuffer.allocate(HEADER_LENGTH + data.length);
-            buffer.put(SHARE_MAGIC);
+            buffer.put(version == 1 ? LEGACY_MAGIC : SHARE_MAGIC);
             buffer.put((byte) threshold);
             buffer.put((byte) totalShares);
             buffer.put((byte) index);
@@ -65,14 +70,15 @@ public class ShamirSecretSharing {
             ByteBuffer buffer = ByteBuffer.wrap(bytes);
             byte[] magic = new byte[4];
             buffer.get(magic);
-            if (!Arrays.equals(magic, SHARE_MAGIC)) {
+            int version = Arrays.equals(magic, LEGACY_MAGIC) ? 1 : 2;
+            if (!Arrays.equals(magic, SHARE_MAGIC) && version != 1) {
                 throw new SteganographyException("Invalid share header: magic mismatch", "INVALID_SHARE");
             }
             int k = buffer.get() & 0xFF;
             int n = buffer.get() & 0xFF;
             int index = buffer.get() & 0xFF;
             int length = buffer.getInt();
-            if (length < 0 || buffer.remaining() < 32 + length) {
+            if (length < 0 || length != buffer.remaining() - 32) {
                 throw new SteganographyException("Invalid share buffer: truncated payload", "INVALID_SHARE");
             }
             byte[] checksum = new byte[32];
@@ -80,7 +86,9 @@ public class ShamirSecretSharing {
             byte[] data = new byte[length];
             buffer.get(data);
 
-            return new Share(index, k, n, data, checksum);
+            if (k < 2 || n < k || index < 1 || index > n)
+                throw new SteganographyException("Invalid share parameters", "INVALID_SHARE");
+            return new Share(index, k, n, data, checksum, version);
         }
     }
 
@@ -106,6 +114,13 @@ public class ShamirSecretSharing {
             throw new SteganographyException("Maximum total shares N is 255 in GF(2^8)", "LIMIT_EXCEEDED");
         }
 
+        if ((long) secret.length * totalShares > 16L * 1024 * 1024)
+            throw new SteganographyException("Combined share data exceeds the memory budget", "LIMIT_EXCEEDED");
+        // V2 hides the checksum's salt inside the threshold-shared data. A decrypted
+        // sub-threshold share no longer exposes a hash usable to guess short secrets.
+        byte[] hiddenSalt = new byte[32];
+        secureRandom.nextBytes(hiddenSalt);
+        secret = ByteBuffer.allocate(32 + secret.length).put(hiddenSalt).put(secret).array();
         byte[] checksum = sha256(secret);
         int length = secret.length;
 
@@ -174,7 +189,8 @@ public class ShamirSecretSharing {
         List<Share> distinctShares = new ArrayList<>();
 
         for (Share s : shares) {
-            if (s.threshold() != threshold || s.totalShares() != totalShares || s.data().length != length) {
+            if (s.threshold() != threshold || s.totalShares() != totalShares || s.data().length != length || s.version() != first.version()
+                    || s.index() < 1 || s.index() > totalShares) {
                 throw new SteganographyException("Inconsistent share parameters: threshold or length mismatch", "INCONSISTENT_SHARES");
             }
             if (!Arrays.equals(s.sha256Checksum(), expectedChecksum)) {
@@ -233,7 +249,10 @@ public class ShamirSecretSharing {
             );
         }
 
-        return reconstructed;
+        if (first.version() == 1) return reconstructed;
+        if (reconstructed.length < 32)
+            throw new SteganographyException("Invalid v2 share data", "INVALID_SHARE");
+        return Arrays.copyOfRange(reconstructed, 32, reconstructed.length);
     }
 
     private byte[] sha256(byte[] data) {

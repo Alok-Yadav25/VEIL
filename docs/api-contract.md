@@ -1,113 +1,25 @@
-# VEIL REST API Contract
+# API contract
 
-## Base Path: `/api/v1`
+Base: /api/v1. Swagger UI: /api/v1/swagger-ui.html. Generated OpenAPI: /api/v1/api-docs. Uploads use multipart/form-data; text/file binary encode routes return image/png with Content-Disposition and X-Veil-* metadata headers. JSON encodes remain available.
 
-Interactive OpenAPI / Swagger UI documentation is available at:
-`http://127.0.0.1:8080/api/v1/swagger-ui.html`
+Normal encode fields: image plus message or payloadFile, password, strategyCode (1 sequential / 2 scatter / 3 experimental DCT; default 2), kdfId (1 PBKDF2 / 2 Argon2id; default 2), and fecMode (0 none / 1 balanced / 2 high; default 1).
 
-OpenAPI JSON specification is available at:
-`http://127.0.0.1:8080/api/v1/api-docs`
+Image analysis fields: image, samplePayloadBytes, payloadFilename, strategyCode, fecMode. Estimates include the exact selected strategy/envelope/FEC costs. PayloadFilename describes the embedded file, not the carrier.
 
----
+Routes:
 
-## Endpoints Summary
+- GET health, security/info.
+- POST images/analyze, images/inspect.
+- POST steganography/encode/text, steganography/encode/text/binary.
+- POST steganography/encode/file, steganography/encode/file/binary.
+- POST steganography/extract; image and password. Supports legacy backend envelopes and dual fallback.
+- POST steganography/encode/dual and steganography/extract/dual.
+- POST steganography/sharding/split (images, message, threshold, password, strategyCode, fecMode) and sharding/combine (images, password).
+- POST steganography/compare (original, encoded); pixel differences are not evidence of a particular embedding method.
+- POST steganalysis/analyze; experimental PoV statistics.
+- GET provenance/keypair; POST provenance/sign and provenance/verify. These server APIs require trusting the host; the browser UI uses local WebCrypto instead.
+- GET/DELETE history; GET/DELETE history/{id}. Access is scoped to the current HttpOnly session, including direct ID lookup and deletion. Cross-origin trusted clients must include credentials. Limit is clamped to 1-100 and offset to zero or greater.
 
-| Method | Path | Content-Type | Description |
-|---|---|---|---|
-| `GET` | `/health` | `application/json` | Health check & environment diagnostics |
-| `POST` | `/images/analyze` | `multipart/form-data` | Capacity analysis & preflight check |
-| `POST` | `/images/inspect` | `multipart/form-data` | Deep technical format & pixel inspection |
-| `POST` | `/steganography/encode/text` | `multipart/form-data` | Encrypt & embed text message into image |
-| `POST` | `/steganography/encode/text/binary` | `multipart/form-data` | Stream binary PNG directly with metadata headers |
-| `POST` | `/steganography/encode/file` | `multipart/form-data` | Encrypt & embed binary file into image |
-| `POST` | `/steganography/encode/file/binary` | `multipart/form-data` | Stream binary PNG directly with metadata headers |
-| `POST` | `/steganography/encode/dual` | `multipart/form-data` | Plausible deniability dual-payload (Primary & Decoy) |
-| `POST` | `/steganography/extract` | `multipart/form-data` | Decrypt & authenticate payload from image (with dual fallback) |
-| `POST` | `/steganography/extract/dual` | `multipart/form-data` | Explicit dual partition extraction with password |
-| `POST` | `/steganography/sharding/split` | `multipart/form-data` | Shamir (K, N) secret distribution across images |
-| `POST` | `/steganography/sharding/combine` | `multipart/form-data` | Reconstruct secret from M carrier shares (M >= K) |
-| `POST` | `/steganography/compare` | `multipart/form-data` | Compare original vs stego image (PSNR/MSE) |
-| `POST` | `/steganalysis/analyze` | `multipart/form-data` | Chi-Square & Sample Pair Analysis (SPA) detection |
-| `GET` | `/provenance/keypair` | `application/json` | Generate Ed25519 signing keypair |
-| `POST` | `/provenance/sign` | `multipart/form-data` | Sign raster image with Ed25519 private key |
-| `POST` | `/provenance/verify` | `multipart/form-data` | Verify raster against Ed25519 digital signature |
-| `GET` | `/security/info` | `application/json` | Retrieve active cryptographic specifications |
-| `GET` | `/history` | `application/json` | Paginated operation history with filters |
-| `GET` | `/history/{id}` | `application/json` | Single operation metadata details |
-| `DELETE` | `/history` | `application/json` | Clear all local operation history records |
-| `DELETE` | `/history/{id}` | `application/json` | Delete single operation record |
+Common application/parameter errors return HTTP 400 with errorCode/message; oversized uploads return 413. Concurrent heavy requests beyond the one-request budget return 429 with Retry-After. Unexpected errors return a generic 500. API responses disable caching.
 
----
-
-## Detailed Request & Response Specifications
-
-### `POST /steganography/encode/text`
-**Request Parameters (Multipart)**:
-- `image`: Carrier image file (PNG/BMP)
-- `message`: Secret message text string (UTF-8, Unicode, Hindi, etc.)
-- `password`: Encryption password string
-
-**Response (200 OK)**:
-```json
-{
-  "operationId": "e93d8b1f-7b83-4a64-9b21-4f107b36f78a",
-  "encodedImageBase64": "data:image/png;base64,iVBORw0KGgo...",
-  "outputFilename": "veil_1729184512000.png",
-  "width": 1920,
-  "height": 1080,
-  "originalFileSizeBytes": 145020,
-  "outputFileSizeBytes": 145890,
-  "payloadBytes": 128,
-  "encryptedPayloadBytes": 186,
-  "carrierCapacityBytes": 777600,
-  "capacityUtilizationPercentage": 0.03,
-  "diffMetrics": {
-    "width": 1920,
-    "height": 1080,
-    "totalPixels": 2073600,
-    "modifiedPixels": 1488,
-    "modifiedPercentage": 0.072,
-    "mse": 0.00035,
-    "psnrDb": 82.68,
-    "maxChannelDifference": 1,
-    "diffMaskBase64": "data:image/png;base64,..."
-  },
-  "recoverabilityVerified": true,
-  "encryptionAlgorithm": "AES-256-GCM (256-bit key, 128-bit authentication tag)",
-  "keyDerivationAlgorithm": "PBKDF2-HMAC-SHA-256",
-  "pbkdf2Iterations": 100000
-}
-```
-
-### `POST /steganography/extract`
-**Request Parameters (Multipart)**:
-- `image`: Stego image file (PNG/BMP)
-- `password`: Decryption password string
-
-**Response (200 OK - Text)**:
-```json
-{
-  "operationId": "48b61c12-3c81-4299-8cfb-65e3ef5e0220",
-  "payloadType": "TEXT",
-  "recoveredText": "Secret confidential message",
-  "recoveredFileBase64": null,
-  "originalFilename": "",
-  "sanitizedFilename": null,
-  "recoveredSizeBytes": 27,
-  "sha256Checksum": null,
-  "authenticationPassed": true,
-  "envelopeVersion": 1,
-  "encryptionAlgorithm": "AES-256-GCM (Authenticated)",
-  "keyDerivationAlgorithm": "PBKDF2-HMAC-SHA-256"
-}
-```
-
-**Response (400 Bad Request - Authentication / Password Failure)**:
-```json
-{
-  "status": 400,
-  "errorCode": "AUTHENTICATION_FAILED",
-  "message": "Decryption failed. The provided password may be incorrect, or the encrypted payload has been tampered with.",
-  "timestamp": "2026-10-17T16:30:00Z"
-}
-```
+Explicit trusted CORS origins are configured in application.yml. Binary metadata headers are exposed to those origins. Same-origin hosting avoids cross-site session-cookie restrictions. There are no accounts/login; history sessions are not public-service authentication.

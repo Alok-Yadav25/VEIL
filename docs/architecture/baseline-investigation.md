@@ -1,3 +1,5 @@
+> Historical snapshot retained for context. Earlier implementation directives, deployment claims and measurements may be outdated. See the current [README](../../README.md) and source configuration.
+
 # VEIL Baseline Architectural Investigation & Component Audit
 
 **Date**: 2026-10-18  

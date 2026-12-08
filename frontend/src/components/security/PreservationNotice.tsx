@@ -1,6 +1,6 @@
-import React from 'react';
-import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import clsx from 'clsx';
+import { AlertTriangle } from 'lucide-react';
+import React from 'react';
 
 export const PreservationNotice: React.FC<{ className?: string }> = ({ className }) => {
   return (
